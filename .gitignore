@@ -1,0 +1,6 @@
+.DS_Store
+.maestro/
+.sloptimize/
+node_modules/
+*.tmp
+.cloutchaser-memory/
