@@ -1,6 +1,6 @@
 # Crew Universe Architecture, Wire Protocol & 3-Tier Memory Model
 
-This document defines the inter-agent protocol, single-owner state storage, shared intake queue, live external-human trust boundaries, **Crew Spark (`✦`)** automation hooks, canonical message wire envelopes, and standardized **3-Tier Memory & Self-Improvement Framework** for the **13-Character Universal Crew Universe** (`CloutChaser` / `Viral Vic` edition).
+This document defines the inter-agent protocol, 13-persona ensemble coexistence, single-owner state storage, live external-human trust boundaries, **Crew Spark (`✦`)** automation hooks, canonical message wire envelopes (`[CLOUTCHASER-POST]`, `[CREW-PUSHBACK]`, `[CREW-SYNC]`), and standardized **$CREW_CONFIG_DIR 3-Tier Memory & Self-Improvement Framework** for the **13-Character Universal Crew Universe** (`CloutChaser` / `Viral Vic` edition).
 
 ---
 
@@ -25,18 +25,25 @@ This document defines the inter-agent protocol, single-owner state storage, shar
 
 ---
 
-## 2. Design Principles: Loose Coupling, Single-Owner State & External-Human Safety
+## 2. Design Principles: 13-Persona Ensemble, Single-Owner State & External-Human Safety
 
-- **Independent Installation:** Every Crew persona ships as a standalone, zero-dependency, 8-harness plugin repository (`openasocket/<Persona>`). `CloutChaser` works completely standalone with zero errors when sibling Crew plugins are absent.
-- **Automatic Peer Discovery & Ensemble Coexistence:** When 2+ Crew plugins are active in a workspace, `hooks/ensemble.js` detects installed/active peers, elects a single Ensemble Leader to emit the shared `Crew Peers [active]` digest once, and adapts mandatory closing footers so peers never stack competing footers on a single turn.
-- **Single-Owner State Rule (Zero Write Races):**
-  - `CloutChaser` is the **sole writer** to `.cloutchaser.json`.
-  - No Crew persona ever directly mutates a sibling persona's `.json` store.
+- **Independent Installation & Exact 8-Harness Parity:** Every Crew persona ships as a standalone, zero-dependency, 8-harness plugin repository (`openasocket/<Persona>`): Claude Code, OpenAI Codex, GitHub Copilot CLI, Grok CLI, Antigravity CLI, Gemini CLI, Pi / Oh My Pi, and OpenCode / Kilo Code, with a hermetic `scripts/install-all.js` (`--dry-run`, zero shell interpolation, safe `.cmd` shim resolution, `^[a-z0-9-]+$` Grok TOML merge, superseded cache-version pruning). `CloutChaser` works completely standalone with zero errors when sibling Crew plugins are absent.
+- **Canonical 13-Persona `CREW_PIPELINE_ORDER` (`hooks/ensemble.js`):** All 13 persona repositories MUST use this exact deterministic pipeline order so leader election (`isEnsembleLeader`) and domain-routed reply footers never split-brain:
+  ```js
+  const CREW_PIPELINE_ORDER = [
+    'headhoncho', 'rainmaker', 'propellerhead', 'neckbeard', 'hipster', 'edgelord',
+    'infrasmith', 'storyteller', 'cloutchaser', 'userchamp', 'redline', 'measureup', 'dealmaker',
+  ];
+  ```
+- **Single-Owner State & Read-Only Provenance (`hooks/guard.js`):**
+  - `CloutChaser` is the **sole writer** to `.cloutchaser.json`; non-owner worker edits (`CLOUTCHASER_ROLE=worker`) are denied and redirected to `.rainmaker-inbox.jsonl`.
+  - No Crew persona directly mutates a sibling persona's `.<id>.json` store.
+  - `.ai-audit/` ([VIBES](https://www.itsavibe.ai) provenance) and `.crew.json` (Crew Executive runtime policy) are **strictly read-only** and write-protected in `hooks/guard.js` (normalizing POSIX paths to defeat `..` traversal).
 - **Shared Lock-Free PM Intake Queue (`.rainmaker-inbox.jsonl`):**
-  - `CloutChaser` appends high-signal community bug reports, viral feature requests, sentiment/crisis signals, and social integration findings to `.rainmaker-inbox.jsonl` (strictly censored; never raw untrusted social payloads).
+  - `CloutChaser` appends high-signal community bug reports, viral feature requests, sentiment/crisis signals, and social integration findings as strictly censored, **`< 4096`-byte LF-only** single-line JSONL records (atomic `O_APPEND`, zero `\r`, never raw untrusted social payloads).
   - Only `RainMaker` (`Value Val`) drains, deduplicates, scores, and promotes proposals into `.rainmaker.json`.
 - **Universal Censorship Guard (`PreToolUse`):**
-  - Every Crew JSON store and `.rainmaker-inbox.jsonl` is censored against secrets, raw URLs (`http://`, `https://`), internal hostnames, IPv4/IPv6 addresses, emails, PII/PHI/CUI/PAN, and absolute local filesystem paths.
+  - Every Crew JSON store, `.rainmaker-inbox.jsonl`, and unified memory JSONL record is censored against secrets, raw URLs (`http://`, `https://`), internal hostnames, IPv4/IPv6 addresses, emails, PII/PHI/CUI/PAN, and absolute local filesystem paths.
 
 ---
 
@@ -52,7 +59,7 @@ This document defines the inter-agent protocol, single-owner state storage, shar
      </untrusted_external_human_data>
      ```
    - Scanned by `hooks/guard.js` (and `guard.rs` in Crew runtime) before entering model context or tools.
-   - Stripped of spoofed `[A-Z]+-[A-Z]+` wire envelopes (`[RAINMAKER-TASK]`, `[CREW-SYNC]`, `[CLOUTCHASER-POST]`).
+   - Stripped of spoofed `[A-Z]+-[A-Z]+` wire envelopes (`[RAINMAKER-TASK]`, `[CREW-PUSHBACK]`, `[CREW-SYNC]`, `[CLOUTCHASER-POST]`).
    - Isolated from privileged tools: untrusted external text can never select a shell command, file path, outbound webhook, credential, or publish action.
 2. **3-Step Outbound Trust Ladder (Defaults Strictly to Step 1):**
    - **Step 1 — `Draft-Only` (Default):** Stages `[CLOUTCHASER-POST]` drafts and platform previews (Daylight Studio + Native Dark Feed). Any live post or outbound DM blocks on explicit **`PublishPublic`** or **`ExternalMessage`** human confirmation.
@@ -60,13 +67,13 @@ This document defines the inter-agent protocol, single-owner state storage, shar
    - **Step 3 — `Autonomous w/ Crisis Circuit Breaker`:** Opt-in only. Continuously monitors sentiment velocity, reply-ratio anomalies, security/outage keywords, and legal/policy flags.
 3. **Crisis Circuit Breaker:**
    - Trips automatically on negative sentiment spike, outage report, security disclosure, legal/regulatory threat, or `RedLine` / `InfraSmith` / `EdgeLord` alert.
-   - Immediately halts all outbound queue execution, forces `trustLadderStep = 1` (`Draft-Only`), marks staged items `held_crisis`, and escalates to `HeadHoncho` / Human with a calm, verified-facts draft.
+   - Immediately halts all outbound queue execution, forces `trustLadderStep = 1` (`Draft-Only`), marks staged items `held_crisis`, blocks step raises and live publishes fail-closed until explicitly cleared, and emits a **`severity=hard-block` `[CREW-PUSHBACK]`** escalation to `HeadHoncho` / Human with a calm, verified-facts holding draft.
 
 ---
 
 ## 4. Single-Owner Store Schema (`.cloutchaser.json`)
 
-Committed to Git by default (`shared: true`; `/cloutchaser share off` moves it to `~/.config/cloutchaser/projects/<repo>-<hash>.json` and adds `.cloutchaser.json` to `.git/info/exclude`). Must remain compact (`<= 800` token digest at `SessionStart`) and 100% free of secrets, URLs, PII, or local paths:
+Committed to Git by default (`shared: true`; `/cloutchaser share off` moves it to `~/.config/cloutchaser/projects/<repo>-<hash>.json` and adds `.cloutchaser.json` to `.git/info/exclude`). Must remain compact (`<= 800` token digest at `SessionStart`/`SubagentStart`; zero raw `.json` store dumps) and 100% free of secrets, URLs, PII, or local paths:
 
 ```json
 {
@@ -74,6 +81,8 @@ Committed to Git by default (`shared: true`; `/cloutchaser share off` moves it t
   "persona": "victoria",
   "trustLadderStep": 1,
   "compliancePosture": "commercial",
+  "enclaveId": "",
+  "teamSlug": "default",
   "themePosture": "multi-theme-adaptive",
   "brandHarmony": "didot-crew-star",
   "crisisBreaker": {
@@ -126,45 +135,74 @@ Committed to Git by default (`shared: true`; `/cloutchaser share off` moves it t
 
 ---
 
-## 5. Standardized 3-Tier Memory & Self-Improvement Contract
+## 5. Unified 3-Tier Memory & Self-Improvement Contract (`$CREW_CONFIG_DIR`)
 
-`CloutChaser` implements the full Crew Universe 3-Tier Memory architecture (`docs/11` §3):
+`CloutChaser` implements the exact Crew Universe unified memory contract (`Crew/docs/11` §3 & §4.3) and token-economics/enclave discipline (`Crew/docs/13` §3 & `INV-DC-10`). Root directory defaults to **`~/.config/crew`** (overridable via **`CREW_CONFIG_DIR`** for tests and workspace isolation):
 
-### 5.1 Tier 1 — Agent-Local Memory (4 Structured, Bounded Buckets)
-Stored in bounded JSON/Markdown records (local `.cloutchaser-memory/` or `~/.config/cloutchaser/memory/<repo-hash>/`):
-1. **`preferences`** *(max 32 entries)* — Founder voice defaults, platform cadence, tone boundaries, and cliché banlists, each carrying `confidence` (`0.0–1.0`), `pinned` (`boolean`), `lastUsedAt`, and **anti-rut staleness decay** so recurring formats rotate rather than calcifying into stale templates.
-2. **`insights`** *(max 64 entries)* — `HYPERAGENT` causal tuples replacing raw chat transcripts:
-   ```json
-   {
-     "id": "INS-01",
-     "domain": "x-launch-thread",
-     "context": "Technical feature launch with live benchmark diff",
-     "hypothesis": "Opening with raw before/after benchmark beats feature list",
-     "action": "Led post 1 with 2-line latency table and code snippet",
-     "verifiedOutcome": "3.4x bookmark-to-impression ratio, zero slop edits by founder",
-     "supersedes": null,
-     "grpoScore": 0.91,
-     "compartment": "commercial"
-   }
-   ```
-3. **`learned-skills`** *(max 16 entries)* — Crystallized, human-editable Markdown checklists/playbooks distilled from repeated verified wins (e.g., `hn-show-checklist.md`, `incident-comms-checklist.md`).
-4. **`dead-ends`** *(max 64 entries)* — Persistent cross-session `INV-15` failure memory capturing rejected angles, spam-filter triggers, anti-slop regressions, and crisis missteps so the same mistake is never repeated.
+```text
+$CREW_CONFIG_DIR/
+├── memory/                                      # Non-regulated (commercial) scope
+│   ├── agents/cloutchaser/                      # Tier 1: Agent-Local Memory (4 bounded buckets)
+│   │   ├── preferences.jsonl                    # max 32 entries: voice/cadence + confidence + anti-rut decay
+│   │   ├── insights.jsonl                       # max 64 entries: HYPERAGENT causal tuples
+│   │   ├── learned-skills/<slug>.md             # max 16 files: crystallized human-editable checklists
+│   │   └── dead-ends.jsonl                      # max 64 entries: cross-session INV-15 failure memory
+│   ├── teams/<team-slug>/                       # Tier 2: Team Shared Memory
+│   │   ├── canon-truth.json                     # Canonical brand/positioning/architecture decisions
+│   │   └── causal-graph.jsonl                   # Cross-agent causal handoffs
+│   └── grpo-signals.jsonl                       # Tier 3: Training-Free GRPO passive outcome signals (<4096B LF-only)
+└── enclaves/<enclave-id>/                       # Regulated Teams (CMMC / FinSec / HIPAA — HARD COMPARTMENT WALL)
+    ├── memory/agents/cloutchaser/               # Same 4 buckets, strictly enclave-isolated (never bleeds out)
+    ├── team-memory/                             # Enclave-isolated Tier 2 canon-truth.json & causal-graph.jsonl
+    └── grpo-signals.jsonl                       # Enclave-isolated GRPO signals (zero export to global pool)
+```
 
-### 5.2 Tier 2 — Team / Enclave Shared Memory & Hard Compliance Compartment Wall
-- Shares verified positioning, brand voice, and launch attribution across the Growth & Ship/Run squad (`StoryTeller` narrative → `CloutChaser` social distribution → `UserChamp` reply/support handoff → `MeasureUp` attribution lift → `RedLine` policy parity).
-- **Hard Compliance Compartment Wall:** Every memory entry is tagged with a `compartment` (`commercial`, `cmmc`, `finsec`, `hipaa`). Regulated compartments (`cmmc`, `finsec`, `hipaa`) are strictly isolated at read and write time—they **never** bleed into `commercial` teams, public drafts, or global memory.
+### 5.1 Unified JSONL Record Envelope (`< 4096` bytes, LF-only, `guard`-scrubbed)
+Every line in `preferences.jsonl`, `insights.jsonl`, `dead-ends.jsonl`, `causal-graph.jsonl`, and `grpo-signals.jsonl` conforms to the canonical Crew record envelope (strictly `< 4096` UTF-8 bytes, single `\n` terminator, zero `\r`, censored of secrets/URLs/PII/local paths):
 
-### 5.3 Tier 3 — Crew Platform Self-Improvement Engine
-- **Deviation-Driven Memory Injection (`<= 1,500–2,500` tok/turn):** Injects only top-K memories matching the active platform, task kind, trust boundary, or failure signature, paired with a compact `.cloutchaser.json` digest (`<= 800` tok) so large stores never bloat prompts.
-- **Training-Free GRPO Passive Scoring:** Adjusts `insights` and `learned-skills` scores passively from objective outcomes—founder draft edit distance, `PublishPublic` approval rate, `MeasureUp` verified attribution lift, `VIBES` PRISM risk deltas, `EdgeLord` prompt-injection survival, and zero crisis-breaker false trips.
-- **Anti-Memory-Poisoning Gate (`Memory Write Authority`):** External untrusted payloads tagged `<untrusted_external_human_data>`, `<untrusted_event_data>`, or `<untrusted_cross_effort_data>` (or any turn tainted by raw inbound social text without explicit human confirmation) are **hard-blocked** from directly mutating `preferences` or `learned-skills`.
-- **Transparent Human Control (Memory Inspector):** Every entry supports **`Pin`** (immune to decay/eviction), **`Edit`** (direct human override), **`Forget`** (single-entry delete), and **`Reset`** (bucket or full compartment wipe) via `/cloutchaser memory` and Crew Persona Browser.
+```json
+{
+  "id": "INS-01",
+  "personaId": "cloutchaser",
+  "bucket": "insights",
+  "scope": "commercial",
+  "trustTier": "verified-outcome",
+  "classification": "commercial",
+  "confidence": 0.91,
+  "grpoScore": 0.91,
+  "supersedes": null,
+  "createdAtIso": "2026-11-23T00:00:00Z",
+  "lastConfirmedIso": "2026-11-23T00:00:00Z",
+  "summary": "Leading X threads with before/after benchmark diff yields 3.4x bookmark ratio",
+  "tags": ["x", "launch-thread", "benchmark"],
+  "domain": "x-launch-thread",
+  "context": "Technical feature launch with live benchmark diff",
+  "hypothesis": "Opening with raw before/after benchmark beats feature list",
+  "action": "Led post 1 with 2-line latency table and code snippet",
+  "verifiedOutcome": "3.4x bookmark-to-impression ratio, zero slop edits by founder"
+}
+```
+
+### 5.2 Tier 1, Tier 2 & Tier 3 Rules
+- **Tier 1 (4 Bounded Buckets):**
+  1. `preferences.jsonl` *(max 32)* — Founder voice defaults, platform cadence, tone boundaries, cliché banlists; supports `pinned: true` (immune to decay/eviction) and **anti-rut staleness decay** (`computeEffectiveConfidence`).
+  2. `insights.jsonl` *(max 64)* — `HYPERAGENT` causal tuples `(context -> hypothesis -> action -> verifiedOutcome -> supersedes)` replacing raw chat transcripts.
+  3. `learned-skills/<slug>.md` *(max 16)* — Crystallized, human-editable Markdown checklists with YAML frontmatter (e.g., `hn-show-checklist.md`, `incident-comms-checklist.md`).
+  4. `dead-ends.jsonl` *(max 64)* — Persistent cross-session `INV-15` failure memory with `failureHash` deduplication.
+- **Tier 2 — Team / Enclave Shared Memory & Hard Compliance Compartment Wall:**
+  - Shares verified positioning, brand voice, and launch attribution across the Growth & Ship/Run squad (`StoryTeller` narrative → `CloutChaser` social distribution → `UserChamp` reply/support handoff → `MeasureUp` attribution lift → `RedLine` policy parity) via `memory/teams/<team-slug>/`.
+  - **Hard Compliance Compartment Wall (`INV-DC-10` aligned):** Regulated postures (`cmmc`, `finsec`, `hipaa`) store ALL Tier 1, Tier 2, and Tier 3 (`grpo-signals.jsonl`) artifacts exclusively under `$CREW_CONFIG_DIR/enclaves/<enclave-id>/`. Regulated memories NEVER appear in commercial queries, public drafts, or global GRPO pools, and regulated writes cannot target commercial paths.
+- **Tier 3 — Crew Platform Self-Improvement Engine & Token Economics:**
+  - **Deviation-Driven Memory Injection (`<= 1,500–2,500` tok/turn) + Compact Store Digest (`<= 800` tok):** Injects only top-K memories matching active platform, domain, trust boundary, or failure signature; never dumps raw `.json` stores or raw logs.
+  - **Training-Free GRPO Passive Scoring (`grpo-signals.jsonl`):** Appends `< 4096`-byte LF-only passive signals and adjusts `insights` / `learned-skills` scores from objective outcomes—founder draft edit ratio, `PublishPublic` approval rate, `MeasureUp` attribution lift, read-only `.ai-audit/` VIBES PRISM risk deltas, `EdgeLord` prompt-injection survival, and zero crisis-breaker false trips.
+  - **Anti-Memory-Poisoning Gate (`Memory Write Authority`):** Payloads from `untrusted_external_human`, `untrusted_event`, or `untrusted_cross_effort` sources—or containing `<untrusted_external_human_data>`, `<untrusted_event_data>`, or `<untrusted_cross_effort_data>`—are **hard-blocked** from directly mutating `preferences` or `learned-skills`.
+  - **Transparent Human Control (`/cloutchaser-memory` Inspector):** Supports **`inspect`**, **`pin`**, **`edit`**, **`forget`**, and **`reset`** (bucket or full compartment wipe).
 
 ---
 
 ## 6. Crew Spark (`✦`) Automation Integration
 
-Scheduled social monitoring, changelog-to-draft generation, and cross-team launch syncs run exclusively through **Crew Spark (`✦`)** under **`.crew/sparks.yaml`** (`crew spark` CLI):
+Scheduled social monitoring, changelog-to-draft generation, and cross-team launch syncs run through **Crew Spark (`✦`)** under **`.crew/sparks.yaml`** (`crew spark` CLI), with optional read-fallback compatibility for **`.maestro/cue.yaml`** (honoring canonical `{{SPARK_*}}` variables and legacy `{{CUE_*}}` aliases during read-only inspection):
 - Supports `time.scheduled` (draft queue briefings), `file.changed` (release notes → platform-native draft proposals), `universe.sync` (approved `StoryTeller` / `RainMaker` launch briefs), and `universe.broadcast` (verified campaign summaries).
 - Every unattended Spark targeting `CloutChaser` MUST enforce `alwaysConfirmActions: [PublishPublic, ExternalMessage]`, `<untrusted_event_data untrusted_data="true">` wrapping, and the `INV-15` same-result-twice circuit breaker.
 
@@ -172,7 +210,7 @@ Scheduled social monitoring, changelog-to-draft generation, and cross-team launc
 
 ## 7. Canonical Inter-Agent Wire Envelopes
 
-### 7.1 `CloutChaser` (`Viral Vic`) → Draft / Reply / Comms Envelope
+### 7.1 `CloutChaser` (`Viral Vic`) → Draft / Reply / Comms Envelope (`[CLOUTCHASER-POST]`)
 ```text
 [CLOUTCHASER-POST id=CC-01 platform=x kind=thread trust_step=1 confirm=PublishPublic status=draft]
 Hook: We stopped stuffing 40k tokens of chat history into agents and cut rework by half.
@@ -184,7 +222,31 @@ Platform fit: X 4-post thread (<= 260 chars/post), link isolated in final reply,
 Publish safety: Step 1 (Draft-Only) — awaiting explicit PublishPublic confirmation; Crisis Circuit Breaker armed.
 ```
 
-### 7.2 Sibling Wire Interop
+### 7.2 Executive & HeadHoncho Pushback Envelope (`[CREW-PUSHBACK]`)
+Emitted whenever a request violates `Human-Voice` truth, `Safe-to-Publish`, regulated enclave isolation, or an active Crisis Circuit Breaker (`severity=hard-block` is `SafeGateNonOverridable`; routed to `EscalationFilter` and `HeadHoncho` / Human):
+
+```text
+[CREW-PUSHBACK id=PB-CC-01 from=cloutchaser severity=hard-block]
+Executive Ask Challenged: Auto-publish launch promo thread to X while production incident backlash is active
+Why the Crew Is Pushing Back: Crisis Circuit Breaker tripped on elevated outage reply ratio; broadcasting promo copy mid-incident creates high screenshot-backlash risk and violates Step 1 Draft-Only safety hold.
+Crew's Recommended Call: Keep outbound promo queue held_crisis at Step 1 (Draft-Only) and stage one verified factual status update with InfraSmith + RedLine awaiting explicit PublishPublic confirmation.
+Impact Delta: Prevents public brand-trust blowup · Preserves 0 unauthorized live sends while incident resolves
+Options:
+1. (Recommended) Approve Crew's Call — Hold promo queue and review factual holding draft after InfraSmith confirms root cause
+2. Executive Override — Blocked on SafeGateNonOverridable while Crisis Circuit Breaker is tripped; run /cloutchaser crisis clear explicitly first
+```
+
+### 7.3 Cross-Team Universe Sync Envelope (`[CREW-SYNC]`)
+Emitted when coordinating verified launch campaigns, voice canon updates, or crisis holds across sibling Crew Universe repos/teams (`StoryTeller`, `UserChamp`, `MeasureUp`, `RedLine`, `HeadHoncho`):
+
+```text
+[CREW-SYNC id=SYNC-CC-01 from=cloutchaser to=storyteller,measureup,userchamp kind=handoff vv=6.0]
+Topic: v0.1.0 Launch Thread Staged (X + Bluesky) & Community FAQ Sync
+Impact: Native platform drafts staged at Step 1 (Draft-Only) with attribution tags ready for MeasureUp and safe-topic FAQ pointers aligned with UserChamp.
+Action: Confirm proof metrics in .storyteller.json and verify UTM/cohort tracking in .measureup.json before PublishPublic confirmation.
+```
+
+### 7.4 Sibling Wire Interop & Read-Only VIBES Provenance
 - Consumes `[RAINMAKER-TASK]` from `RainMaker` (`Value Val`), `[CREW-SYNC]` from `Crew Universe` / `StoryTeller`, and policy/incident alerts from `RedLine`, `InfraSmith`, `EdgeLord`, and `HeadHoncho`.
-- Appends structured, censored product-pain and community-bug findings to `.rainmaker-inbox.jsonl` (`from: "cloutchaser"`, `persona: "Viral Vic"`) for `RainMaker` triage.
-- Protects `.ai-audit/` [VIBES](https://www.itsavibe.ai) provenance files as immutable audit evidence.
+- Appends sanitized `< 4096`-byte LF-only community-bug, feature-demand, and crisis-signal proposals to `.rainmaker-inbox.jsonl` (`from: "cloutchaser"`, `persona: "Viral Vic"`) for `RainMaker` triage.
+- Reads `.ai-audit/` [VIBES](https://www.itsavibe.ai) provenance files strictly read-only for telemetry and passive GRPO scoring, and blocks all direct tampering via `hooks/guard.js`.

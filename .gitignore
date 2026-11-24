@@ -1,5 +1,6 @@
 .DS_Store
-.maestro/
+.maestro/*
+!.maestro/playbooks/
 .sloptimize/
 node_modules/
 *.tmp
