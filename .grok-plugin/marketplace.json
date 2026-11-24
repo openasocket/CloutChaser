@@ -1,0 +1,11 @@
+{
+  "name": "cloutchaser",
+  "plugins": [
+    {
+      "name": "cloutchaser",
+      "description": "Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.",
+      "source": "./skills",
+      "category": "growth"
+    }
+  ]
+}

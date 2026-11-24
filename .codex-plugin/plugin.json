@@ -1,0 +1,7 @@
+{
+  "name": "cloutchaser",
+  "version": "0.1.0",
+  "description": "Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.",
+  "skills": "./skills/",
+  "hooks": "./hooks/claude-hooks.json"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "cloutchaser",
+  "version": "0.1.0",
+  "description": "Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.",
+  "author": {
+    "name": "cloutchaser contributors"
+  },
+  "keywords": [
+    "social-media",
+    "growth",
+    "founder-voice",
+    "anti-slop",
+    "community-management",
+    "crisis-comms",
+    "multi-agent-crew",
+    "vibes"
+  ],
+  "hooks": ["./hooks/claude-hooks.json"]
+}
