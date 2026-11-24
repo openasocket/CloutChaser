@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dual-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/hero-dual.png">
+    <img src="assets/hero-dual.png" width="880" alt="CloutChaser — Viral Vic (Viral Victor and Viral Victoria), Growth Social Media Manager pillar of the Crew Universe">
+  </picture>
+</p>
+
 <h1 align="center">CloutChaser — Viral Vic (Victoria ↔ Victor)</h1>
 
 <p align="center">
@@ -17,6 +25,10 @@
   <strong>Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.</strong><br>
   <sub>Growth Squad — Social Media Manager pillar of the <strong>13-Character Crew Universe</strong> · Visual Theme Posture: <strong>Multi-Theme / Platform-Adaptive</strong> (Daylight Studio + Native Dark Feed Previews · Didot <code>C✦</code> / <code>Crew✦</code> house harmony).</sub>
 </p>
+
+| Default Persona: **Viral Victoria** (`/cloutchaser persona victoria`) | Companion Persona: **Viral Victor** (`/cloutchaser persona victor`) |
+| :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/victoria-dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/victoria.png"><img src="assets/victoria.png" width="220" alt="Viral Victoria"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/victor-dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/victor.png"><img src="assets/victor.png" width="220" alt="Viral Victor"></picture> |
 
 ---
 
@@ -124,7 +136,7 @@ Automated sweeps, release-to-draft triggers, and cross-team launch syncs run via
 
 - **Sole Owner:** Only `CloutChaser` mutates `.cloutchaser.json` (shared in Git by default; toggleable to local storage via `/cloutchaser share off`). `.ai-audit/` VIBES provenance and `.crew.json` are read-only and write-protected by `hooks/guard.js`.
 - **13-Persona Ensemble Coexistence:** Uses the canonical 13-persona `CREW_PIPELINE_ORDER` in `hooks/ensemble.js` so leader election and domain-routed footers stay deterministic across all 13 Crew plugins.
-- **Vendored Visual Brand Assets:** Includes dual-alter-ego (`victoria` & `victor`) Daylight Studio light and Native Dark Feed dark marks (`assets/logo*`, `assets/badge*`, `assets/seal*`, `assets/icons/`, `favicon.ico`) aligned to Didot `C✦` / `Crew✦`.
+- **Vendored Visual Brand Assets:** Includes Founding-5 comic-ink / halftone / die-cut dual-alter-ego (`victoria` & `victor`) portraits (`assets/hero-dual*`, `assets/victoria*`, `assets/victor*`, `assets/icons/`) alongside Daylight Studio light and Native Dark Feed dark marks (`assets/logo*`, `assets/badge*`, `assets/seal*`, `favicon.ico`) aligned to Didot `C✦` / `Crew✦`.
 - **Slash Commands (`/cloutchaser` or `/vic`):**
   - `/cloutchaser [lite|full|paranoid|off]` — Switch scrutiny level for the active session.
   - `/cloutchaser persona victoria|victor` — Switch Viral Vic between **Victoria** (default) and **Victor**.
