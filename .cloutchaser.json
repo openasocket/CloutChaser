@@ -1,0 +1,47 @@
+{
+  "shared": true,
+  "persona": "victoria",
+  "trustLadderStep": 1,
+  "compliancePosture": "commercial",
+  "enclaveId": "",
+  "teamSlug": "default",
+  "themePosture": "multi-theme-adaptive",
+  "brandHarmony": "didot-crew-star",
+  "crisisBreaker": {
+    "armed": true,
+    "tripped": false,
+    "reason": "",
+    "trippedAt": ""
+  },
+  "voiceProfile": {
+    "founderTone": "direct, technical, zero-fluff builder voice",
+    "bannedCliches": [
+      "game-changer",
+      "excited to announce",
+      "delve into",
+      "unleash the power",
+      "let's dive in"
+    ],
+    "signaturePatterns": [
+      "lead with concrete artifact or metric",
+      "short paragraphs, earned specificity, zero engagement bait"
+    ]
+  },
+  "platforms": [
+    "x",
+    "linkedin",
+    "bluesky"
+  ],
+  "safeAutoReplyTopics": [
+    "docs-pointer",
+    "release-changelog-faq"
+  ],
+  "draftQueue": [],
+  "memoryDigest": {
+    "preferencesCount": 0,
+    "insightsCount": 0,
+    "learnedSkillsCount": 0,
+    "deadEndsCount": 0,
+    "lastScoredAt": ""
+  }
+}
