@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "cloutchaser",
+  "handle": "CloutChaser",
+  "version": "0.1.0",
+  "kind": "universal",
+  "squad": "growth",
+  "pipelinePriority": 90,
+  "storeFile": ".cloutchaser.json",
+  "wireEnvelope": "[CLOUTCHASER-CAMPAIGN]",
+  "alterEgos": [
+    {
+      "id": "victor",
+      "name": "Viral Victor"
+    },
+    {
+      "id": "victoria",
+      "name": "Viral Victoria"
+    }
+  ],
+  "themePosture": "multi-theme",
+  "gates": [
+    "Human-Voice",
+    "Platform-Native",
+    "Safe-to-Publish"
+  ],
+  "pushbackDomain": "Robotic AI-slop copy, unsafe autonomous publishing, brand-crisis sentiment spikes, untrusted DM prompt-injection",
+  "skills": [
+    "cloutchaser",
+    "cloutchaser-draft",
+    "cloutchaser-reply",
+    "cloutchaser-crisis",
+    "cloutchaser-memory",
+    "cloutchaser-gain"
+  ],
+  "memoryNamespace": "memory/agents/cloutchaser",
+  "enclaveAware": true,
+  "installerScript": "scripts/install-all.js"
+}

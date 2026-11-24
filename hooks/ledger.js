@@ -10,7 +10,7 @@ const path = require('path');
 const { createHash } = require('crypto');
 const { execFileSync } = require('child_process');
 const { normalizePersona, personaLabel, configBase } = require('./lib');
-const { CREW_PIPELINE_ORDER, CREW_STORE_FILES } = require('./ensemble');
+const { CREW_PIPELINE_ORDER, CREW_STORE_FILES, getMergedPersonaCatalog } = require('./ensemble');
 
 const CLOUTCHASER_FILE = '.cloutchaser.json';
 const RAINMAKER_INBOX_FILE = '.rainmaker-inbox.jsonl';
@@ -1204,10 +1204,22 @@ function wrapUntrustedExternalHuman(text, source = 'unknown') {
   return `<untrusted_external_human_data source="${cleanSource}" untrusted_data="true">\n${stripped}\n</untrusted_external_human_data>`;
 }
 
-// Read-only inspection of all 12 sibling Crew Universe stores + .rainmaker-inbox.jsonl.
-function readCrewPeerStores(root = process.cwd()) {
+// Read-only inspection of sibling Crew Universe stores (built-in + dynamic §4.5 registry) + .rainmaker-inbox.jsonl.
+function readCrewPeerStores(root = process.cwd(), env = process.env) {
   const peers = {};
-  for (const [id, relFile] of Object.entries(CREW_PEER_FILES)) {
+  let peerFileMap = { ...CREW_PEER_FILES };
+  try {
+    const { orderedEntries } = getMergedPersonaCatalog(env);
+    peerFileMap = {};
+    for (const entry of orderedEntries) {
+      if (entry.id !== 'cloutchaser' && entry.storeFile) {
+        peerFileMap[entry.id] = entry.storeFile;
+      }
+    }
+  } catch {
+    // Fall back to static 12 core peers
+  }
+  for (const [id, relFile] of Object.entries(peerFileMap)) {
     const fp = path.join(root, relFile);
     if (!fs.existsSync(fp)) continue;
     try {
@@ -1368,10 +1380,10 @@ const PEER_LABELS = {
   dealmaker: 'DealMaker',
 };
 
-function formatCrewContext(root = process.cwd()) {
-  const { peers } = readCrewPeerStores(root);
+function formatCrewContext(root = process.cwd(), env = process.env) {
+  const { peers, peerIds } = readCrewPeerStores(root, env);
   const parts = [];
-  for (const id of Object.keys(CREW_PEER_FILES)) {
+  for (const id of peerIds) {
     const p = peers[id];
     if (!p) continue;
     const label = PEER_LABELS[id] || id;
@@ -1417,7 +1429,7 @@ function formatLedgerContext(root = process.cwd(), env = process.env, options = 
   const maxChars = Math.min(MAX_CONTEXT_CHARS, Math.max(256, requestedCap));
 
   const cfg = readLedger(root, env);
-  const { inboxPending } = readCrewPeerStores(root);
+  const { inboxPending } = readCrewPeerStores(root, env);
   const lines = [];
 
   if (cfg) {
@@ -1461,7 +1473,7 @@ function formatLedgerContext(root = process.cwd(), env = process.env, options = 
   }
 
   if (options.includeCrewPeers !== false) {
-    const crewLine = formatCrewContext(root);
+    const crewLine = formatCrewContext(root, env);
     if (crewLine) lines.push(crewLine);
   }
 

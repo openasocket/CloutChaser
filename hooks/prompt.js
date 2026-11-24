@@ -386,9 +386,9 @@ function handleSubcommand(cmd, cwd = process.cwd(), env = process.env) {
   }
 
   if (cmd.action === 'crew') {
-    const peerData = readCrewPeerStores(cwd);
+    const peerData = readCrewPeerStores(cwd, env);
     const crewSummary =
-      formatCrewContext(cwd) ||
+      formatCrewContext(cwd, env) ||
       'No sibling 13-persona Crew stores (.headhoncho.json .. .dealmaker.json) initialized in this workspace yet.';
     const inboxLine = `Shared PM Inbox (.rainmaker-inbox.jsonl): ${peerData.inboxPending} pending (${peerData.inboxTotal} total)`;
     return [

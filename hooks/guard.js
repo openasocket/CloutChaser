@@ -29,6 +29,7 @@ const {
   checkCrewStoreJson,
   readLedger,
 } = require('./ledger');
+const { getDynamicSiblingStores } = require('./ensemble');
 const { UNTRUSTED_BOUNDARY_TAG_RE } = require('./memory');
 
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
@@ -104,20 +105,42 @@ const CREW_POLICY_TAMPER_SHELL = new RegExp(
   'i'
 );
 
-// All 12 sibling Crew store filenames derived directly from hooks/ledger.js (unconditionally hard-blocked).
-const SIBLING_STORE_SET = new Set(Object.values(CREW_PEER_FILES).map((f) => f.toLowerCase()));
-const SIBLING_STORE_ALT = Object.values(CREW_PEER_FILES)
-  .map((f) => f.replace(/\./g, '\\.'))
-  .join('|');
-const SIBLING_STORE_TAMPER_SHELL = new RegExp(
-  [
-    `\\b(?:rm|rmdir|unlink|mv|cp|truncate|dd|shred|tee|touch|chmod|chown|chattr|install|ln|sponge)\\b[^\\n;&|]*(?:^|[\\s"'\`=/])(${SIBLING_STORE_ALT})(?=\\s|$|[;&|"'\`])`,
-    `(?:>>?\\|?)\\s*['"]?(?:[^\\s;&|'"]*\\/)?(${SIBLING_STORE_ALT})(?=\\s|$|[;&|"'\`])`,
-    `\\b(?:sed|perl|ruby)\\b[^\\n;&|]*(?:\\s-i\\S*|\\s--in-place(?:=\\S*)?)(?=\\s)[^\\n;&|]*(?:^|[\\s"'\`/])(${SIBLING_STORE_ALT})(?=\\s|$|[;&|"'\`])`,
-    `\\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|unlink(?:Sync)?|rm(?:Sync)?|rename(?:Sync)?|truncate(?:Sync)?|createWriteStream|write_text|write_bytes|open\\s*\\([^)]*['"][wax+]+['"])\\b[^\\n]*(${SIBLING_STORE_ALT})`,
-  ].join('|'),
-  'i'
-);
+// Dynamic sibling Crew store protection: combines the built-in 12-sibling fallback
+// with every OTHER registered persona's `storeFile` in `$CREW_CONFIG_DIR/registry/personas/*.json`.
+const FALLBACK_SIBLING_STORES = Object.values(CREW_PEER_FILES).map((f) => f.toLowerCase());
+
+function escapeRegexLiteral(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function getSiblingStoreSet(env = process.env) {
+  const stores = new Set(FALLBACK_SIBLING_STORES);
+  try {
+    for (const storeFile of getDynamicSiblingStores('cloutchaser', env)) {
+      if (storeFile && storeFile !== CLOUTCHASER_FILE) {
+        stores.add(storeFile.toLowerCase());
+      }
+    }
+  } catch {
+    // Fall back safely to the 12 core sibling stores if registry cannot be inspected.
+  }
+  stores.delete(CLOUTCHASER_FILE);
+  return stores;
+}
+
+function buildSiblingStoreTamperShell(siblingStoreSet) {
+  const alt = Array.from(siblingStoreSet).map(escapeRegexLiteral).join('|');
+  if (!alt) return null;
+  return new RegExp(
+    [
+      `\\b(?:rm|rmdir|unlink|mv|cp|truncate|dd|shred|tee|touch|chmod|chown|chattr|install|ln|sponge)\\b[^\\n;&|]*(?:^|[\\s"'\`=/])(${alt})(?=\\s|$|[;&|"'\`])`,
+      `(?:>>?\\|?)\\s*['"]?(?:[^\\s;&|'"]*\\/)?(${alt})(?=\\s|$|[;&|"'\`])`,
+      `\\b(?:sed|perl|ruby)\\b[^\\n;&|]*(?:\\s-i\\S*|\\s--in-place(?:=\\S*)?)(?=\\s)[^\\n;&|]*(?:^|[\\s"'\`/])(${alt})(?=\\s|$|[;&|"'\`])`,
+      `\\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|unlink(?:Sync)?|rm(?:Sync)?|rename(?:Sync)?|truncate(?:Sync)?|createWriteStream|write_text|write_bytes|open\\s*\\([^)]*['"][wax+]+['"])\\b[^\\n]*(${alt})`,
+    ].join('|'),
+    'i'
+  );
+}
 
 // Live social API publish endpoints blocked when unconfirmed OR when Crisis Circuit Breaker is tripped.
 const LIVE_SOCIAL_PUBLISH_ENDPOINTS = [
@@ -211,11 +234,12 @@ function isCrewPolicyPath(rawPath) {
   return canonicalSegment(path.posix.basename(norm)) === '.crew.json';
 }
 
-function matchSiblingStoreBase(rawPath) {
+function matchSiblingStoreBase(rawPath, siblingStoreSet) {
   if (!rawPath) return null;
+  const stores = siblingStoreSet || getSiblingStoreSet(process.env);
   const norm = decodePathCandidate(rawPath);
   const base = canonicalSegment(path.posix.basename(norm));
-  return SIBLING_STORE_SET.has(base) ? base : null;
+  return stores.has(base) ? base : null;
 }
 
 function findVibesTamper(tool, input) {
@@ -254,13 +278,16 @@ function findCrewPolicyTamper(tool, input) {
   return null;
 }
 
-function findSiblingStoreTamper(tool, input) {
+function findSiblingStoreTamper(tool, input, env = process.env) {
   const i = input || {};
+  const siblingStores = getSiblingStoreSet(env);
   if (tool === 'Bash') {
     const rawCmd = String(i.command || '');
     if (!rawCmd) return null;
+    const shellRe = buildSiblingStoreTamperShell(siblingStores);
+    if (!shellRe) return null;
     const normCmd = normalizeShellPaths(normalizeUnicodeForGuard(rawCmd));
-    const m = SIBLING_STORE_TAMPER_SHELL.exec(normCmd);
+    const m = shellRe.exec(normCmd);
     if (m) {
       const store = m[1] || m[2] || m[3] || m[4] || 'sibling store';
       return { store: store.toLowerCase(), where: 'this command', line: lineOf(normCmd, m.index) };
@@ -270,7 +297,7 @@ function findSiblingStoreTamper(tool, input) {
   if (FILE_TOOLS.has(tool)) {
     const rawPath = targetFilePath(i);
     if (!rawPath) return null;
-    const store = matchSiblingStoreBase(rawPath);
+    const store = matchSiblingStoreBase(rawPath, siblingStores);
     if (store) return { store, where: rawPath, line: 1 };
   }
   return null;
@@ -566,8 +593,8 @@ function check(tool, input, level, env = process.env, cwd = null) {
     return `cloutchaser blocked this ${tool}: ${unsafePub.detail} (line ${unsafePub.line}).`;
   }
 
-  // 5. Hard-block ALL 12 sibling .<peer>.json Crew stores unconditionally (Single-Owner Store invariant)
-  const siblingTamper = findSiblingStoreTamper(tool, i);
+  // 5. Hard-block ALL sibling .<peer>.json Crew stores unconditionally (core + dynamic §4.5 registry)
+  const siblingTamper = findSiblingStoreTamper(tool, i, env);
   if (siblingTamper) {
     return (
       `cloutchaser blocked this ${tool} to sibling Crew store (${siblingTamper.store}): Single-Owner Store rule unconditionally forbids direct mutation of sibling .<peer>.json stores. ` +
@@ -642,6 +669,7 @@ function check(tool, input, level, env = process.env, cwd = null) {
 
 module.exports = {
   check,
+  getSiblingStoreSet,
   findSecret,
   findVibesTamper,
   findCrewPolicyTamper,
