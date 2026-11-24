@@ -311,6 +311,9 @@ describe('Core Ruleset Parity & Protocol / Documentation Hygiene', () => {
       '.crew.json',
       '.ai-audit/',
       'Crew Spark',
+      'Grounded Candor',
+      'Anti-Sycophancy',
+      'zero-sycophancy',
     ];
     for (const term of requiredTerms) {
       assert.ok(agentsText.includes(term), `AGENTS.md missing required contract term: ${term}`);
