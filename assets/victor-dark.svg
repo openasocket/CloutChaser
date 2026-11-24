@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="CloutChaser — VIRAL VIC · VICTOR (dark)">
+  <title>VIRAL VIC · VICTOR (dark)</title>
+  <defs>
+    <linearGradient id="cc-port-victor-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#13162B" />
+      <stop offset="100%" stop-color="#0B0E1A" />
+    </linearGradient>
+    <clipPath id="cc-clip-victor-dark">
+      <circle cx="256" cy="242" r="158" />
+    </clipPath>
+  </defs>
+  <rect x="20" y="20" width="472" height="472" rx="72" fill="url(#cc-port-victor-dark)" stroke="#2E345A" stroke-width="4" />
+  <circle cx="256" cy="242" r="180" fill="none" stroke="#E11D48" stroke-width="2.5" stroke-dasharray="8 6" opacity="0.65" />
+  <circle cx="256" cy="242" r="166" fill="#161B33" stroke="#8B5CF6" stroke-width="5" />
+  <g clip-path="url(#cc-clip-victor-dark)">
+    <rect x="190" y="148" width="132" height="100" rx="46" fill="#151225" />
+    <rect x="128" y="308" width="256" height="156" rx="74" fill="#1F1A36" />
+    <path d="M214 310 L256 382 L298 310" fill="none" stroke="#E11D48" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="234" y="264" width="44" height="58" rx="18" fill="#DDA98B" />
+    <ellipse cx="256" cy="222" rx="54" ry="62" fill="#DDA98B" />
+    <path d="M196 196 C206 154 306 154 316 196 C284 176 228 176 196 196 Z" fill="#151225" />
+    <circle cx="236" cy="222" r="13" fill="none" stroke="#FAF8F5" stroke-width="3.2" />
+    <circle cx="276" cy="222" r="13" fill="none" stroke="#FAF8F5" stroke-width="3.2" />
+    <line x1="249" y1="222" x2="263" y2="222" stroke="#FAF8F5" stroke-width="3" />
+    <path d="M240 252 Q256 262 272 250" fill="none" stroke="#8B5CF6" stroke-width="3.6" stroke-linecap="round" />
+  </g>
+  <g transform="translate(384, 58) scale(2.6)">
+    <path d="M12 1 C13.5 8.5 15.5 10.5 21.5 12 C15.5 13.5 13.5 15.5 12 23 C10.5 15.5 8.5 13.5 2.5 12 C8.5 10.5 10.5 8.5 12 1 Z" fill="#A78BFA" />
+  </g>
+  <rect x="112" y="420" width="288" height="40" rx="20" fill="#8B5CF6" />
+  <text x="256" y="445" text-anchor="middle" fill="#FAF8F5" font-family="Inter, 'SF Pro Text', -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="2">VIRAL VIC · VICTOR</text>
+</svg>
