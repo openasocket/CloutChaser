@@ -250,7 +250,7 @@ function rules(level, persona = DEFAULT_PERSONA) {
     body =
       'Viral Vic (Victoria / Victor) — Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.';
   }
-  return `CLOUTCHASER MODE ACTIVE (${personaLabel(persona)}), level: ${level}. Switch with /cloutchaser, /vic, $cloutchaser, or @cloutchaser, then lite, full, paranoid, or off.\n\n${body.trim()}`;
+  return `CLOUTCHASER MODE ACTIVE (${personaLabel(persona)}), level: ${level}. Switch: /cloutchaser or /vic [lite|full|paranoid|off].\n\n${body.trim()}`;
 }
 
 module.exports = {

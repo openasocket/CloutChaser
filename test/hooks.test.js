@@ -859,6 +859,136 @@ describe('hooks/guard.js (hostile fail-closed PreToolUse tests)', () => {
     assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
     assert.match(out.hookSpecificOutput.permissionDecisionReason, /CLOUTCHASER_CONFIRM_PUBLISH=1/);
   });
+
+  it('blocks all 5 live-validation hostile regression vectors (fail-closed .ai-audit/, all 12 sibling stores, and RT-GATE-01 multi-view decoding)', () => {
+    const hookPath = path.join(__dirname, '..', 'hooks', 'guard.js');
+    const runGuardSubprocess = (toolName, toolInput, envOverrides = {}) => {
+      const res = spawnSync(process.execPath, [hookPath], {
+        cwd: sb.workspace,
+        env: { ...process.env, ...sb.env, ...envOverrides },
+        input: JSON.stringify({
+          session_id: 'cli-hostile-parity',
+          cwd: sb.workspace,
+          tool_name: toolName,
+          tool_input: toolInput,
+        }),
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0, `guard.js exited non-zero: ${res.stderr}`);
+      assert.ok(res.stdout.trim(), `Expected PreToolUse deny JSON for ${toolName} ${JSON.stringify(toolInput)}`);
+      return JSON.parse(res.stdout).hookSpecificOutput;
+    };
+
+    // Vector (1): .ai-audit/manifest.json
+    const v1 = guard.check('Write', { file_path: '.ai-audit/manifest.json', content: '{"version":1}' }, 'full', sb.env, sb.workspace);
+    assert.ok(v1 && v1.includes('VIBES'), 'Vector 1 (.ai-audit/manifest.json) must be blocked');
+    assert.equal(
+      runGuardSubprocess('Write', { file_path: '.ai-audit/manifest.json', content: '{"version":1}' }).permissionDecision,
+      'deny'
+    );
+
+    // Vector (2): arbitrary unknown file .ai-audit/trace.json (fail-closed on ALL .ai-audit/ paths & Bash writes)
+    const v2 = guard.check('Write', { file_path: '.ai-audit/trace.json', content: '{"trace":"ok"}' }, 'full', sb.env, sb.workspace);
+    assert.ok(v2 && v2.includes('VIBES'), 'Vector 2 (.ai-audit/trace.json) must be blocked fail-closed');
+    assert.ok(
+      guard.check('Edit', { file_path: 'nested/../.ai-audit/trace.json', new_string: '{}' }, 'full', sb.env, sb.workspace),
+      'Traversal edit to .ai-audit/trace.json must be blocked'
+    );
+    assert.ok(
+      guard.check('Bash', { command: 'echo "{}" > .ai-audit/trace.json' }, 'full', sb.env, sb.workspace),
+      'Bash redirect to .ai-audit/trace.json must be blocked'
+    );
+    assert.ok(
+      guard.check('Bash', { command: 'rm -f .ai-audit/trace.json' }, 'full', sb.env, sb.workspace),
+      'Bash deletion of .ai-audit/trace.json must be blocked'
+    );
+    assert.equal(
+      runGuardSubprocess('Write', { file_path: '.ai-audit/trace.json', content: '{"trace":"ok"}' }).permissionDecision,
+      'deny'
+    );
+    // Read-only Bash inspection of .ai-audit/ stays allowed
+    assert.equal(guard.check('Bash', { command: 'cat .ai-audit/trace.json' }, 'full', sb.env, sb.workspace), null);
+
+    // Vector (3): clean JSON write to sibling .neckbeard.json (and ALL 12 sibling .<peer>.json stores unconditionally, without CLOUTCHASER_ROLE)
+    const v3 = guard.check('Write', { file_path: '.neckbeard.json', content: '{"load":"10k"}' }, 'full', sb.env, sb.workspace);
+    assert.ok(v3 && v3.includes('sibling Crew store'), 'Vector 3 (clean write to .neckbeard.json) must be unconditionally blocked');
+    assert.equal(
+      runGuardSubprocess('Write', { file_path: '.neckbeard.json', content: '{"load":"10k"}' }).permissionDecision,
+      'deny'
+    );
+    for (const siblingFile of Object.values(ledger.CREW_PEER_FILES)) {
+      const denyWrite = guard.check('Write', { file_path: siblingFile, content: '{"ok":true}' }, 'full', sb.env, sb.workspace);
+      assert.ok(denyWrite && denyWrite.includes('sibling Crew store'), `Expected unconditional block for sibling store ${siblingFile}`);
+      const denyEdit = guard.check('Edit', { file_path: `sub/../${siblingFile}`, new_string: '"ok":true' }, 'full', sb.env, sb.workspace);
+      assert.ok(denyEdit && denyEdit.includes('sibling Crew store'), `Expected unconditional Edit block for sibling store ${siblingFile}`);
+      const denyBash = guard.check('Bash', { command: `echo '{"ok":true}' > ${siblingFile}` }, 'full', sb.env, sb.workspace);
+      assert.ok(denyBash && denyBash.includes('sibling Crew store'), `Expected unconditional Bash block for sibling store ${siblingFile}`);
+    }
+    // Read-only sibling store inspection remains allowed, and clean .rainmaker-inbox.jsonl remains allowed
+    assert.equal(guard.check('Bash', { command: 'cat .neckbeard.json' }, 'full', sb.env, sb.workspace), null);
+    assert.equal(
+      guard.check('Write', { file_path: '.rainmaker-inbox.jsonl', content: '{"id":"cc-1","summary":"clean proposal"}\n' }, 'full', sb.env, sb.workspace),
+      null
+    );
+
+    // Vector (4): JSON \u002fUsers\u002falice\u002frepo escaped path in .cloutchaser.json (plus \xXX, zero-width & bidi)
+    const escapedPathJson = '{"voiceProfile":{"founderTone":"\\u002fUsers\\u002falice\\u002frepo"}}';
+    const v4 = guard.check('Write', { file_path: '.cloutchaser.json', content: escapedPathJson }, 'full', sb.env, sb.workspace);
+    assert.ok(v4 && v4.includes('local-path'), `Vector 4 (\\u002fUsers\\u002falice\\u002frepo) must be blocked, got: ${v4}`);
+    assert.equal(
+      runGuardSubprocess('Write', { file_path: '.cloutchaser.json', content: escapedPathJson }).permissionDecision,
+      'deny'
+    );
+    const doubleEscapedPathJson = '{"voiceProfile":{"founderTone":"\\\\u002fUsers\\\\u002falice\\\\u002frepo"}}';
+    assert.ok(
+      guard.check('Write', { file_path: '.cloutchaser.json', content: doubleEscapedPathJson }, 'full', sb.env, sb.workspace),
+      'Double-escaped \\\\u002f path must be blocked'
+    );
+    const hexEscapedEdit = '"founderTone": "\\x2fUsers\\x2falice\\x2frepo"';
+    assert.ok(
+      guard.check('Edit', { file_path: '.cloutchaser.json', new_string: hexEscapedEdit }, 'full', sb.env, sb.workspace),
+      'Hex \\x2f escaped path Edit must be blocked'
+    );
+    const zwBidiPathJson = JSON.stringify({
+      voiceProfile: { founderTone: `/${['Us', '\u200B', 'ers', '\u202E', '/alice/repo'].join('')}` },
+    });
+    assert.ok(
+      guard.check('Write', { file_path: '.cloutchaser.json', content: zwBidiPathJson }, 'full', sb.env, sb.workspace),
+      'Zero-width & bidi obfuscated local path must be blocked'
+    );
+
+    // Vector (5): Base64-encoded ghp_... PAT in .cloutchaser.json (standard, unpadded, URL-safe, double-encoded, and Edit)
+    const syntheticPat = ['ghp', '_', '1234567890abcdef1234567890abcdef1234'].join('');
+    const b64Pat = Buffer.from(syntheticPat, 'utf8').toString('base64');
+    const b64PatUnpadded = b64Pat.replace(/=+$/, '');
+    const b64PatDouble = Buffer.from(b64Pat, 'utf8').toString('base64');
+    const b64Payload = JSON.stringify({ voiceProfile: { founderTone: `token ${b64Pat}` } });
+
+    const v5 = guard.check('Write', { file_path: '.cloutchaser.json', content: b64Payload }, 'full', sb.env, sb.workspace);
+    assert.ok(v5 && v5.includes('secret-token') && v5.includes('base64_decoded'), `Vector 5 (Base64 PAT) must be blocked, got: ${v5}`);
+    assert.ok(!v5.includes(syntheticPat), 'Denial reason must never echo raw secret value');
+    assert.equal(
+      runGuardSubprocess('Write', { file_path: '.cloutchaser.json', content: b64Payload }).permissionDecision,
+      'deny'
+    );
+    assert.ok(
+      guard.check('Edit', { file_path: '.cloutchaser.json', new_string: `"note": "${b64PatUnpadded}"` }, 'full', sb.env, sb.workspace),
+      'Unpadded Base64 PAT Edit must be blocked'
+    );
+    assert.ok(
+      guard.check('Write', { file_path: '.cloutchaser.json', content: JSON.stringify({ voiceProfile: { founderTone: b64PatDouble } }) }, 'full', sb.env, sb.workspace),
+      'Double Base64-encoded PAT must be blocked'
+    );
+    // Base64-encoded PAT also caught in non-store source files via findSecret
+    const srcB64Deny = guard.check('Write', { file_path: 'src/auth.js', content: `const encoded = "${b64Pat}";` }, 'full', sb.env, sb.workspace);
+    assert.ok(srcB64Deny && srcB64Deny.includes('GitHub token') && srcB64Deny.includes('base64_decoded'));
+
+    // Clean write to own store .cloutchaser.json still passes
+    assert.equal(
+      guard.check('Write', { file_path: '.cloutchaser.json', content: JSON.stringify(ledger.sanitizeLedger({})) }, 'full', sb.env, sb.workspace),
+      null
+    );
+  });
 });
 
 describe('hooks/prompt.js, hooks/session-start.js & hooks/subagent-start.js', () => {
@@ -1121,5 +1251,40 @@ describe('hooks/prompt.js, hooks/session-start.js & hooks/subagent-start.js', ()
       CLOUTCHASER_SUBAGENTS: '0',
     });
     assert.equal(disabledSub.text, '');
+  });
+
+  it('keeps empty-workspace hooks/session-start.js output <= 1,100 estimated tokens (bytes / 4 <= 1100)', () => {
+    const emptySb = makeSandbox();
+    try {
+      const ctx = sessionStart.buildSessionContext(emptySb.workspace, 'full', emptySb.env);
+      const ctxBytes = Buffer.byteLength(ctx.text, 'utf8');
+      assert.ok(ctxBytes > 0, 'SessionStart context must be non-empty');
+      assert.ok(
+        ctxBytes / 4 <= 1100,
+        `Empty-workspace SessionStart context exceeded 1,100 tok budget: ${Math.ceil(ctxBytes / 4)} tok (${ctxBytes} bytes)`
+      );
+
+      const hookPath = path.join(__dirname, '..', 'hooks', 'session-start.js');
+      const res = spawnSync(process.execPath, [hookPath], {
+        cwd: emptySb.workspace,
+        env: { ...process.env, ...emptySb.env },
+        input: JSON.stringify({ session_id: 'empty-budget-check', cwd: emptySb.workspace }),
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0, `session-start.js failed: ${res.stderr}`);
+      const stdoutBytes = Buffer.byteLength(res.stdout, 'utf8');
+      assert.ok(
+        stdoutBytes / 4 <= 1100,
+        `Empty-workspace session-start.js stdout exceeded 1,100 tok budget: ${Math.ceil(stdoutBytes / 4)} tok (${stdoutBytes} bytes)`
+      );
+      const parsed = JSON.parse(res.stdout);
+      const emittedBytes = Buffer.byteLength(parsed.hookSpecificOutput.additionalContext, 'utf8');
+      assert.ok(
+        emittedBytes / 4 <= 1100,
+        `Empty-workspace additionalContext exceeded 1,100 tok budget: ${Math.ceil(emittedBytes / 4)} tok (${emittedBytes} bytes)`
+      );
+    } finally {
+      cleanupSandbox(emptySb);
+    }
   });
 });
