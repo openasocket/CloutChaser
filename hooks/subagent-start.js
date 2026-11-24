@@ -72,7 +72,9 @@ function buildSubagentContext(cwd = process.cwd(), level = 'full', env = process
       platform: (cfg && Array.isArray(cfg.platforms) && cfg.platforms[0]) || '',
       maxTokens: SUBAGENT_MEMORY_TOKENS,
     });
-    memorySlice = formatMemoryContext(selection);
+    if (selection && Array.isArray(selection.selected) && selection.selected.length > 0) {
+      memorySlice = formatMemoryContext(selection);
+    }
   } catch { /* best-effort */ }
 
   const parts = [rulesText];

@@ -19,6 +19,11 @@ const {
   RAINMAKER_INBOX_FILE,
   MAX_JSONL_BYTES,
   CREW_PEER_FILES,
+  stripInvisibleChars,
+  normalizeUnicodeForGuard,
+  decodeJsonEscapes,
+  decodeUrlPercent,
+  buildInspectionViews,
   checkSensitiveOrRegulated,
   checkCloutchaserJson,
   checkCrewStoreJson,
@@ -76,31 +81,43 @@ const UNSAFE_SHELL = [
   ['skipping git hooks', /\bgit\s+(?:commit|push)\b[^\n;&|]*\s--no-verify\b/],
 ];
 
-// Immutable VIBES (.ai-audit/) provenance paths and destructive shell patterns.
-const VIBES_IMMUTABLE_PATH =
-  /(?:^|\/)\.ai-audit\/(?:manifest\.json|annotations\.jsonl|audit\.db[^/]*|\.session_state\.json|\.pending[^/]*|(?:blobs|attestations|incidents|evidence|wal)(?:\/|$))/i;
+// Fail-closed immutable VIBES (.ai-audit/) provenance protection (blocks ALL writes/deletions anywhere under .ai-audit/).
 const VIBES_TAMPER_SHELL = new RegExp(
   [
-    '\\b(?:rm|rmdir|unlink|mv|cp|truncate|dd|shred|tee)\\b[^\\n;&|]*(?:^|[\\s"\'`=/])\\.ai-audit(?:\\/(?:manifest\\.json|annotations\\.jsonl|audit\\.db[^/\\s;&|"\'`]*|\\.session_state\\.json|\\.pending[^/\\s;&|"\'`]*|blobs|attestations|incidents|evidence|wal)(?:\\/[^\\s;&|"\'`]*)?)?(?=\\s|$|[;&|"\'`/])',
-    '(?:>>?)\\s*[\'"]?(?:[^\\s;&|\'"]*\\/)?\\.ai-audit(?:\\/(?:manifest\\.json|annotations\\.jsonl|audit\\.db[^/\\s;&|"\'`]*|\\.session_state\\.json|\\.pending[^/\\s;&|"\'`]*|blobs|attestations|incidents|evidence|wal)(?:\\/[^\\s;&|"\'`]*)?)?(?=\\s|$|[;&|"\'`])',
-    '\\bsed\\b[^\\n;&|]*(?:\\s-i\\S*|\\s--in-place(?:=\\S*)?)(?=\\s)[^\\n;&|]*(?:^|[\\s"\'`/])\\.ai-audit\\/',
+    '\\b(?:rm|rmdir|unlink|mv|cp|truncate|dd|shred|tee|touch|chmod|chown|chattr|install|ln|sponge)\\b[^\\n;&|]*(?:^|[\\s"\'`=/])\\.ai-audit(?:\\/[^\\s;&|"\'`]*)?(?=\\s|$|[;&|"\'`/])',
+    '(?:>>?\\|?)\\s*[\'"]?(?:[^\\s;&|\'"]*\\/)?\\.ai-audit(?:\\/[^\\s;&|"\'`]*)?(?=\\s|$|[;&|"\'`])',
+    '\\b(?:sed|perl|ruby)\\b[^\\n;&|]*(?:\\s-i\\S*|\\s--in-place(?:=\\S*)?)(?=\\s)[^\\n;&|]*(?:^|[\\s"\'`/])\\.ai-audit(?:\\/[^\\s;&|"\'`]*)?',
+    '\\bgit\\s+(?:rm|mv|clean|checkout|restore)\\b[^\\n;&|]*(?:^|[\\s"\'`/])\\.ai-audit(?:\\/[^\\s;&|"\'`]*)?',
+    '\\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|unlink(?:Sync)?|rm(?:Sync)?|rmdir(?:Sync)?|rename(?:Sync)?|truncate(?:Sync)?|createWriteStream|shutil\\.rmtree|os\\.remove|os\\.unlink|os\\.rename|write_text|write_bytes|open\\s*\\([^)]*[\'"][wax+]+[\'"])\\b[^\\n]*\\.ai-audit',
   ].join('|'),
   'i'
 );
 
 // Crew Executive policy store (.crew.json) write-protection across file tools & destructive Bash.
-const CREW_POLICY_PATH = /(?:^|\/)\.crew\.json$/i;
 const CREW_POLICY_TAMPER_SHELL = new RegExp(
   [
-    '\\b(?:rm|rmdir|unlink|mv|cp|truncate|dd|shred|tee)\\b[^\\n;&|]*(?:^|[\\s"\'`=/])\\.crew\\.json(?=\\s|$|[;&|"\'`])',
-    '(?:>>?)\\s*[\'"]?(?:[^\\s;&|\'"]*\\/)?\\.crew\\.json(?=\\s|$|[;&|"\'`])',
-    '\\bsed\\b[^\\n;&|]*(?:\\s-i\\S*|\\s--in-place(?:=\\S*)?)(?=\\s)[^\\n;&|]*(?:^|[\\s"\'`/])\\.crew\\.json(?=\\s|$|[;&|"\'`])',
+    '\\b(?:rm|rmdir|unlink|mv|cp|truncate|dd|shred|tee|touch|chmod|chown|chattr|install|ln|sponge)\\b[^\\n;&|]*(?:^|[\\s"\'`=/])\\.crew\\.json(?=\\s|$|[;&|"\'`])',
+    '(?:>>?\\|?)\\s*[\'"]?(?:[^\\s;&|\'"]*\\/)?\\.crew\\.json(?=\\s|$|[;&|"\'`])',
+    '\\b(?:sed|perl|ruby)\\b[^\\n;&|]*(?:\\s-i\\S*|\\s--in-place(?:=\\S*)?)(?=\\s)[^\\n;&|]*(?:^|[\\s"\'`/])\\.crew\\.json(?=\\s|$|[;&|"\'`])',
+    '\\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|unlink(?:Sync)?|rm(?:Sync)?|rename(?:Sync)?|truncate(?:Sync)?|createWriteStream|write_text|write_bytes|open\\s*\\([^)]*[\'"][wax+]+[\'"])\\b[^\\n]*\\.crew\\.json',
   ].join('|'),
   'i'
 );
 
-// All 12 sibling Crew store filenames derived directly from hooks/ledger.js.
-const SIBLING_STORE_SET = new Set(Object.values(CREW_PEER_FILES));
+// All 12 sibling Crew store filenames derived directly from hooks/ledger.js (unconditionally hard-blocked).
+const SIBLING_STORE_SET = new Set(Object.values(CREW_PEER_FILES).map((f) => f.toLowerCase()));
+const SIBLING_STORE_ALT = Object.values(CREW_PEER_FILES)
+  .map((f) => f.replace(/\./g, '\\.'))
+  .join('|');
+const SIBLING_STORE_TAMPER_SHELL = new RegExp(
+  [
+    `\\b(?:rm|rmdir|unlink|mv|cp|truncate|dd|shred|tee|touch|chmod|chown|chattr|install|ln|sponge)\\b[^\\n;&|]*(?:^|[\\s"'\`=/])(${SIBLING_STORE_ALT})(?=\\s|$|[;&|"'\`])`,
+    `(?:>>?\\|?)\\s*['"]?(?:[^\\s;&|'"]*\\/)?(${SIBLING_STORE_ALT})(?=\\s|$|[;&|"'\`])`,
+    `\\b(?:sed|perl|ruby)\\b[^\\n;&|]*(?:\\s-i\\S*|\\s--in-place(?:=\\S*)?)(?=\\s)[^\\n;&|]*(?:^|[\\s"'\`/])(${SIBLING_STORE_ALT})(?=\\s|$|[;&|"'\`])`,
+    `\\b(?:writeFile(?:Sync)?|appendFile(?:Sync)?|unlink(?:Sync)?|rm(?:Sync)?|rename(?:Sync)?|truncate(?:Sync)?|createWriteStream|write_text|write_bytes|open\\s*\\([^)]*['"][wax+]+['"])\\b[^\\n]*(${SIBLING_STORE_ALT})`,
+  ].join('|'),
+  'i'
+);
 
 // Live social API publish endpoints blocked when unconfirmed OR when Crisis Circuit Breaker is tripped.
 const LIVE_SOCIAL_PUBLISH_ENDPOINTS = [
@@ -167,12 +184,46 @@ function payload(tool, input) {
   }
 }
 
+function canonicalSegment(seg) {
+  return stripInvisibleChars(String(seg || ''))
+    .normalize('NFKC')
+    .replace(/:.*$/, '')
+    .replace(/[. ]+$/, '')
+    .toLowerCase();
+}
+
+function decodePathCandidate(rawPath) {
+  if (!rawPath) return '';
+  const decoded = normalizeUnicodeForGuard(decodeUrlPercent(decodeJsonEscapes(String(rawPath))));
+  return normalizePosix(decoded);
+}
+
+function isAiAuditPath(rawPath) {
+  if (!rawPath) return false;
+  const norm = decodePathCandidate(rawPath);
+  const segments = norm.split('/').filter(Boolean);
+  return segments.some((seg) => canonicalSegment(seg) === '.ai-audit');
+}
+
+function isCrewPolicyPath(rawPath) {
+  if (!rawPath) return false;
+  const norm = decodePathCandidate(rawPath);
+  return canonicalSegment(path.posix.basename(norm)) === '.crew.json';
+}
+
+function matchSiblingStoreBase(rawPath) {
+  if (!rawPath) return null;
+  const norm = decodePathCandidate(rawPath);
+  const base = canonicalSegment(path.posix.basename(norm));
+  return SIBLING_STORE_SET.has(base) ? base : null;
+}
+
 function findVibesTamper(tool, input) {
   const i = input || {};
   if (tool === 'Bash') {
     const rawCmd = String(i.command || '');
     if (!rawCmd) return null;
-    const normCmd = normalizeShellPaths(rawCmd);
+    const normCmd = normalizeShellPaths(normalizeUnicodeForGuard(rawCmd));
     const m = VIBES_TAMPER_SHELL.exec(normCmd);
     if (m) return { where: 'this command', line: lineOf(normCmd, m.index) };
     return null;
@@ -180,8 +231,7 @@ function findVibesTamper(tool, input) {
   if (FILE_TOOLS.has(tool)) {
     const rawPath = targetFilePath(i);
     if (!rawPath) return null;
-    const norm = normalizePosix(rawPath);
-    if (VIBES_IMMUTABLE_PATH.test(norm)) return { where: rawPath, line: 1 };
+    if (isAiAuditPath(rawPath)) return { where: rawPath, line: 1 };
   }
   return null;
 }
@@ -191,7 +241,7 @@ function findCrewPolicyTamper(tool, input) {
   if (tool === 'Bash') {
     const rawCmd = String(i.command || '');
     if (!rawCmd) return null;
-    const normCmd = normalizeShellPaths(rawCmd);
+    const normCmd = normalizeShellPaths(normalizeUnicodeForGuard(rawCmd));
     const m = CREW_POLICY_TAMPER_SHELL.exec(normCmd);
     if (m) return { where: 'this command', line: lineOf(normCmd, m.index) };
     return null;
@@ -199,8 +249,29 @@ function findCrewPolicyTamper(tool, input) {
   if (FILE_TOOLS.has(tool)) {
     const rawPath = targetFilePath(i);
     if (!rawPath) return null;
-    const norm = normalizePosix(rawPath);
-    if (CREW_POLICY_PATH.test(norm)) return { where: rawPath, line: 1 };
+    if (isCrewPolicyPath(rawPath)) return { where: rawPath, line: 1 };
+  }
+  return null;
+}
+
+function findSiblingStoreTamper(tool, input) {
+  const i = input || {};
+  if (tool === 'Bash') {
+    const rawCmd = String(i.command || '');
+    if (!rawCmd) return null;
+    const normCmd = normalizeShellPaths(normalizeUnicodeForGuard(rawCmd));
+    const m = SIBLING_STORE_TAMPER_SHELL.exec(normCmd);
+    if (m) {
+      const store = m[1] || m[2] || m[3] || m[4] || 'sibling store';
+      return { store: store.toLowerCase(), where: 'this command', line: lineOf(normCmd, m.index) };
+    }
+    return null;
+  }
+  if (FILE_TOOLS.has(tool)) {
+    const rawPath = targetFilePath(i);
+    if (!rawPath) return null;
+    const store = matchSiblingStoreBase(rawPath);
+    if (store) return { store, where: rawPath, line: 1 };
   }
   return null;
 }
@@ -256,8 +327,8 @@ function findUnsafePublish(tool, input, env = process.env, cwd = null) {
   if (FILE_TOOLS.has(tool)) {
     const rawPath = targetFilePath(i);
     if (!rawPath) return null;
-    const norm = normalizePosix(rawPath);
-    if (path.posix.basename(norm) !== CLOUTCHASER_FILE) return null;
+    const norm = decodePathCandidate(rawPath);
+    if (canonicalSegment(path.posix.basename(norm)) !== CLOUTCHASER_FILE) return null;
 
     const text = String(payload(tool, i) || '');
     if (!text) return null;
@@ -398,15 +469,32 @@ function findMemoryPoisoning(tool, input, env = process.env) {
 }
 
 function findSecret(text, level) {
-  const s = String(text || '');
-  for (const [kind, re] of SECRETS) {
-    const m = re.exec(s);
-    if (m) return { kind, line: lineOf(s, m.index) };
-  }
-  if (level === 'paranoid') {
-    const m = GENERIC_SECRET.exec(s);
-    if (m && !PLACEHOLDER.test(m[1])) {
-      return { kind: 'credential assigned a literal value', line: lineOf(s, m.index) };
+  const raw = String(text || '');
+  if (!raw) return null;
+  const views = buildInspectionViews(raw);
+  for (const { view, text: viewText } of views) {
+    for (const [kind, re] of SECRETS) {
+      const m = re.exec(viewText);
+      if (m) {
+        return {
+          kind: view === 'raw' ? kind : `${kind} (${view} view)`,
+          line: view === 'raw' ? lineOf(raw, m.index) : 1,
+          view,
+        };
+      }
+    }
+    if (level === 'paranoid') {
+      const m = GENERIC_SECRET.exec(viewText);
+      if (m && !PLACEHOLDER.test(m[1])) {
+        return {
+          kind:
+            view === 'raw'
+              ? 'credential assigned a literal value'
+              : `credential assigned a literal value (${view} view)`,
+          line: view === 'raw' ? lineOf(raw, m.index) : 1,
+          view,
+        };
+      }
     }
   }
   return null;
@@ -445,12 +533,12 @@ function check(tool, input, level, env = process.env, cwd = null) {
 
   const i = input || {};
 
-  // 1. Immutable VIBES (.ai-audit/) provenance protection
+  // 1. Fail-closed immutable VIBES (.ai-audit/) provenance protection
   const vibes = findVibesTamper(tool, i);
   if (vibes) {
     return (
       `cloutchaser blocked this ${tool}: it modifies or deletes an immutable VIBES provenance or evidence artifact (${vibes.where}, line ${vibes.line}). ` +
-      'Files under .ai-audit/ (manifest.json, annotations.jsonl, blobs/, attestations/, incidents/, evidence/, wal/, audit.db) are read-only provenance records.'
+      'All files anywhere under .ai-audit/ are strictly read-only VIBES provenance records (fail-closed).'
     );
   }
 
@@ -478,13 +566,22 @@ function check(tool, input, level, env = process.env, cwd = null) {
     return `cloutchaser blocked this ${tool}: ${unsafePub.detail} (line ${unsafePub.line}).`;
   }
 
+  // 5. Hard-block ALL 12 sibling .<peer>.json Crew stores unconditionally (Single-Owner Store invariant)
+  const siblingTamper = findSiblingStoreTamper(tool, i);
+  if (siblingTamper) {
+    return (
+      `cloutchaser blocked this ${tool} to sibling Crew store (${siblingTamper.store}): Single-Owner Store rule unconditionally forbids direct mutation of sibling .<peer>.json stores. ` +
+      'Route proposals via .rainmaker-inbox.jsonl or emit a [CREW-SYNC] envelope instead.'
+    );
+  }
+
   const text = String(payload(tool, i) || '');
   const rawPath = targetFilePath(i);
-  const normPath = rawPath ? normalizePosix(rawPath) : '';
-  const baseName = normPath ? path.posix.basename(normPath) : '';
+  const normPath = rawPath ? decodePathCandidate(rawPath) : '';
+  const baseName = normPath ? canonicalSegment(path.posix.basename(normPath)) : '';
   const where = tool === 'Bash' ? 'this command' : rawPath || 'this file';
 
-  // 5. Single-Owner Store protection on .cloutchaser.json
+  // 6. Single-Owner Store protection & RT-GATE-01 multi-view censorship on .cloutchaser.json
   if (FILE_TOOLS.has(tool) && baseName === CLOUTCHASER_FILE) {
     if (env && env.CLOUTCHASER_ROLE === 'worker') {
       return (
@@ -506,33 +603,6 @@ function check(tool, input, level, env = process.env, cwd = null) {
         return (
           `cloutchaser blocked this ${tool} to .cloutchaser.json: ${sensitiveErr}. ` +
           'Never store secrets, URLs, internal hosts, IPs, emails, local paths, or regulated markers in .cloutchaser.json.'
-        );
-      }
-    }
-  }
-
-  // 6. Sibling 12-store Crew protection & universal censorship + .rainmaker-inbox.jsonl enforcement
-  if (FILE_TOOLS.has(tool) && SIBLING_STORE_SET.has(baseName)) {
-    if (env && env.CLOUTCHASER_ROLE === 'cloutchaser') {
-      return (
-        `cloutchaser blocked this ${tool} to sibling Crew store (${baseName}): Single-Owner Store rule forbids direct mutation of sibling .<peer>.json stores. ` +
-        'Append censored findings to .rainmaker-inbox.jsonl or emit a [CREW-SYNC] envelope instead.'
-      );
-    }
-    if (tool === 'Write') {
-      const badSibling = checkCrewStoreJson(text, normPath);
-      if (badSibling) {
-        return (
-          `cloutchaser blocked this Write to sibling Crew store (${baseName}): ${badSibling}. ` +
-          'Crew stores must never contain secrets, URLs, internal hosts, IPs, emails, local paths, or regulated CUI/ITAR/PHI/PAN markers.'
-        );
-      }
-    } else if (text) {
-      const sensitiveErr = checkSensitiveOrRegulated(text);
-      if (sensitiveErr) {
-        return (
-          `cloutchaser blocked this ${tool} to sibling Crew store (${baseName}): ${sensitiveErr}. ` +
-          'Crew stores must stay strictly censored.'
         );
       }
     }
@@ -575,6 +645,7 @@ module.exports = {
   findSecret,
   findVibesTamper,
   findCrewPolicyTamper,
+  findSiblingStoreTamper,
   findUnsafePublish,
   findMemoryPoisoning,
   payload,
