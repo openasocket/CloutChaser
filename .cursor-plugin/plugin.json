@@ -1,0 +1,24 @@
+{
+  "name": "cloutchaser",
+  "displayName": "CloutChaser",
+  "version": "0.1.1",
+  "description": "Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.",
+  "author": {
+    "name": "cloutchaser contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "social-media",
+    "growth",
+    "founder-voice",
+    "anti-slop",
+    "community-management",
+    "crisis-comms",
+    "multi-agent-crew",
+    "vibes"
+  ],
+  "rules": "./rules",
+  "skills": "./skills",
+  "agents": "./agents",
+  "hooks": "./hooks/cursor-hooks.json"
+}
