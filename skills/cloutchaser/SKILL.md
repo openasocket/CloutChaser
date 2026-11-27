@@ -10,6 +10,7 @@ description: >
   "crisis comms". Levels: lite, full (default), paranoid, off. Personas:
   victoria, victor.
 argument-hint: "[lite|full|paranoid|off]"
+disable-model-invocation: true
 ---
 
 # CloutChaser (`Viral Vic` — Victoria / Victor)

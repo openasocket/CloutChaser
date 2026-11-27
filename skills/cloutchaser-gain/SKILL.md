@@ -10,6 +10,7 @@ description: >
   VIBES metrics, and .crew/sparks.yaml (with optional .maestro/cue.yaml
   read-fallback) activity. Use for /cloutchaser-gain, "/cloutchaser gain",
   "cloutchaser stats", or "what has vic caught".
+disable-model-invocation: true
 ---
 
 # CloutChaser Gain (`Viral Vic` — Local Voice, Safety, Memory & Telemetry Report)

@@ -12,6 +12,7 @@ description: >
   "/cloutchaser memory", "inspect memory", "pin preference", "forget memory",
   or "audit grpo signals".
 argument-hint: "[inspect|pin <id>|edit <id> <summary>|forget <id>|reset [bucket]]"
+disable-model-invocation: true
 ---
 
 # CloutChaser Memory (`Viral Vic` — Unified `$CREW_CONFIG_DIR` 3-Tier Memory Inspector)

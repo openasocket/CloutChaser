@@ -49,7 +49,7 @@ function runGuardSubprocess(cwd, env, toolName, toolInput) {
   const hookPath = path.join(ROOT, 'hooks', 'guard.js');
   const res = spawnSync(process.execPath, [hookPath], {
     cwd,
-    env: { ...process.env, ...env },
+    env: { ...process.env, CREW_ACTIVE_PERSONA: 'cloutchaser', ...env },
     input: JSON.stringify({
       session_id: 'registry-guard-subproc',
       cwd,
