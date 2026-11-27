@@ -1,4 +1,5 @@
 'use strict';
+const _act = require('./activation');
 // SessionStart hook for CloutChaser (Viral Vic — Victoria / Victor):
 //   - Loads active level & persona, runs 13-persona detectCrewEnsemble('cloutchaser', cwd, env).
 //   - Injects adapted ruleset, compact .cloutchaser.json digest (<= 800 tokens; zero raw JSON dumps),
@@ -17,6 +18,8 @@ const {
   rules,
   detectCrewEnsemble,
   formatEnsembleRules,
+  defaultLevel,
+  stateDir,
 } = require('./lib');
 const { readLedger, formatLedgerContext } = require('./ledger');
 const { selectMemoriesForTurn, formatMemoryContext, MAX_INJECTION_TOKENS } = require('./memory');
@@ -105,14 +108,32 @@ module.exports = { buildSessionContext };
 if (require.main === module) {
   (async () => {
     const input = await readInput();
-    const level = readLevel(input.session_id);
-    try {
-      writeLevel(input.session_id, level);
-    } catch { /* best-effort */ }
-    if (level === 'off') return;
-
+    const sessionId = input.session_id || input.sessionId || '';
     const cwd = input.cwd || process.cwd();
-    const ctx = buildSessionContext(cwd, level, process.env);
-    if (ctx.text) emitContext('SessionStart', ctx.text);
+    const sDir = typeof stateDir === 'function' ? stateDir(process.env) : null;
+    const act = _act.resolveActivation('cloutchaser', sessionId, process.env, {
+      personaStateDir: sDir,
+      defaultLevelFn: typeof defaultLevel === 'function' ? defaultLevel : null,
+    });
+    if (!act.active) return;
+    try { writeLevel(sessionId, act.level); } catch { /* best-effort */ }
+    const ensembleInfo = detectCrewEnsemble('cloutchaser', cwd, process.env);
+    if (act.mode === 'crew') {
+      if (ensembleInfo.isEnsembleLeader || (ensembleInfo.installedPeers && ensembleInfo.installedPeers.length <= 1)) {
+        const roster = _act.formatCrewRosterBanner(ensembleInfo, act.level);
+        if (roster) emitContext('SessionStart', roster);
+      }
+      return;
+    }
+    const _built = buildSessionContext(cwd, act.level, process.env, input);
+    const text = typeof _built === 'string' ? _built : (_built && typeof _built.text === 'string' ? _built.text : '');
+    _act.markHydrated('cloutchaser', sessionId, sDir);
+    if (text) emitContext('SessionStart', text);
   })().finally(() => setTimeout(() => process.exit(0), 0));
 }
+module.exports.buildFullContext = function buildFullContext(input = {}, env = process.env, _ens = null, levelOverride = null) {
+  const cwd = (input && input.cwd) || process.cwd();
+  const lvl = levelOverride || 'full';
+  const _b = buildSessionContext(cwd, lvl, env || process.env, input || {});
+  return typeof _b === 'string' ? _b : (_b && typeof _b.text === 'string' ? _b.text : '');
+};

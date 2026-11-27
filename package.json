@@ -1,11 +1,13 @@
 {
   "name": "cloutchaser",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.",
   "license": "MIT",
   "repository": "https://github.com/openasocket/CloutChaser",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "pi": "./pi-extension/index.js",
   "bin": {
     "cloutchaser-sync": "./scripts/install-all.js"

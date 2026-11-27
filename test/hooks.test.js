@@ -53,6 +53,7 @@ function makeSandbox() {
     CREW_CONFIG_DIR: crewDir,
     CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
     CLOUTCHASER_STATE_DIR: stateDir,
+    CREW_ACTIVE_PERSONA: 'cloutchaser',
   };
 
   return { root, home, workspace, configHome, crewDir, stateDir, env };

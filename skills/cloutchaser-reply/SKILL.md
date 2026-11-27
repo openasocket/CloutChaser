@@ -10,6 +10,7 @@ description: >
   .rainmaker-inbox.jsonl. Use for /cloutchaser-reply, "community reply",
   "reply to mention", "triage dm", or "shielded reply".
 argument-hint: "[platform] [inbound-reply-or-dm]"
+disable-model-invocation: true
 ---
 
 # CloutChaser Reply (`Viral Vic` — Branch 2: Shielded Community Reply & DM Triage)

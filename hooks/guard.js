@@ -1,4 +1,5 @@
 'use strict';
+const _act = require('./activation');
 // PreToolUse security, publish-safety, write-protection & anti-memory-poisoning guard
 // for CloutChaser (Viral Vic):
 //   full:     blocks hard-coded secrets (including social/OAuth/bearer tokens), immutable VIBES
@@ -13,7 +14,9 @@
 // Zero external dependencies, Node >= 18.
 
 const path = require('path');
-const { readInput, readLevel, recordGuardBlock, emitDeny } = require('./lib');
+const { readInput, readLevel, recordGuardBlock, emitDeny,   stateDir,
+  defaultLevel,
+} = require('./lib');
 const {
   CLOUTCHASER_FILE,
   RAINMAKER_INBOX_FILE,
@@ -683,11 +686,18 @@ if (require.main === module) {
   (async () => {
     if (process.env.CLOUTCHASER_GUARD === '0') return;
     const input = await readInput();
+    const _sid = input.session_id || input.sessionId || '';
+    const _sDir = typeof stateDir === 'function' ? stateDir(process.env) : null;
+    const _actRes = _act.resolveActivation('cloutchaser', _sid, process.env, {
+      personaStateDir: _sDir,
+      defaultLevelFn: typeof defaultLevel === 'function' ? defaultLevel : null,
+    });
+    if (!_actRes.active) return;
     const cwd = input.cwd || process.cwd();
     const reason = check(
       input.tool_name,
       input.tool_input,
-      readLevel(input.session_id),
+      _actRes.level,
       process.env,
       cwd
     );

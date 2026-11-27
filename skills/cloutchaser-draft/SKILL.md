@@ -11,6 +11,7 @@ description: >
   "launch thread", "founder voice", "adapt for X", "adapt for LinkedIn", or
   "kill ai slop".
 argument-hint: "[platform] [artifact-or-topic]"
+disable-model-invocation: true
 ---
 
 # CloutChaser Draft (`Viral Vic` — Branch 1: Founder-Voiced, Platform-Native Drafting)

@@ -11,6 +11,7 @@ description: >
   requiring PublishPublic confirmation. Use for /cloutchaser-crisis, "crisis
   comms", "trip crisis breaker", "pause publishing", or "incident statement".
 argument-hint: "[status|trip <reason>|clear|draft]"
+disable-model-invocation: true
 ---
 
 # CloutChaser Crisis (`Viral Vic` — Branch 3: Crisis Circuit Breaker & Incident Comms)
