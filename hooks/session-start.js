@@ -23,6 +23,7 @@ const {
 } = require('./lib');
 const { readLedger, formatLedgerContext } = require('./ledger');
 const { selectMemoriesForTurn, formatMemoryContext, MAX_INJECTION_TOKENS } = require('./memory');
+const { resolveRuntimeTooling, formatToolingContext } = require('./tooling');
 
 const DEFAULT_SESSION_MEMORY_TOKENS = 2000;
 
@@ -45,6 +46,8 @@ function buildSessionContext(cwd = process.cwd(), level = 'full', env = process.
       rulesText: '',
       ledgerDigest: '',
       memorySlice: '',
+      tooling: null,
+      toolingNotice: '',
       ensembleInfo: null,
       level: 'off',
       persona,
@@ -82,7 +85,15 @@ function buildSessionContext(cwd = process.cwd(), level = 'full', env = process.
     }
   } catch { /* best-effort */ }
 
+  let tooling = null;
+  let toolingNotice = '';
+  try {
+    tooling = resolveRuntimeTooling(workspace, env);
+    toolingNotice = formatToolingContext(tooling);
+  } catch { /* best-effort */ }
+
   const parts = [rulesText];
+  if (toolingNotice) parts.push(toolingNotice);
   if (ledgerDigest) parts.push(ledgerDigest);
   if (memorySlice) parts.push(memorySlice);
   const text = parts.join('\n\n');
@@ -92,6 +103,8 @@ function buildSessionContext(cwd = process.cwd(), level = 'full', env = process.
     rulesText,
     ledgerDigest,
     memorySlice,
+    tooling,
+    toolingNotice,
     ensembleInfo,
     level,
     persona,

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 'use strict';
+
+const { migrateCodexConfig } = require('./codex-config');
 // Cross-platform (Windows, macOS, Linux) hardened, hermetic auto-discovery installer & updater
 // for CloutChaser (Viral Vic — Victoria <-> Victor).
 //
@@ -25,6 +27,12 @@ const {
   validatePersonaDescriptor,
   MAX_DESCRIPTOR_BYTES,
 } = require('../hooks/ensemble');
+const {
+  normalizeToolingMode,
+  parseToolingFlagValue,
+  resolveInstallerToolingOptions,
+  writePersistedToolingConfig,
+} = require('../hooks/tooling');
 
 const ROOT = path.resolve(__dirname, '..');
 const PLUGIN_ID = 'cloutchaser';
@@ -863,6 +871,7 @@ function syncClaudeCode(binPath, home, version, commitSha, opts) {
 }
 
 function syncCodex(binPath, home, version, opts) {
+  migrateCodexConfig({ home, env: opts.env, binary: binPath, dryRun: opts.dryRun });
   const codexRoot = (opts.env && opts.env.CODEX_HOME) || path.join(home, '.codex');
   const hasDir = fs.existsSync(codexRoot);
   if (!binPath && !hasDir) {
@@ -1321,11 +1330,67 @@ function registerPersonaPresence(options = {}) {
   };
 }
 
+function parseCliArgs(argv = []) {
+  const opts = {
+    dryRun: false,
+    json: false,
+    noPull: false,
+    help: false,
+    sloptimizeMode: undefined,
+    graphNavigationMode: undefined,
+  };
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = String(argv[i]);
+    if (arg === '--dry-run') opts.dryRun = true;
+    else if (arg === '--json') opts.json = true;
+    else if (arg === '--no-pull') opts.noPull = true;
+    else if (arg === '--help' || arg === '-h') opts.help = true;
+    else if (arg === '--sloptimize') opts.sloptimizeMode = 'enabled';
+    else if (arg === '--no-sloptimize') opts.sloptimizeMode = 'disabled';
+    else if (arg.startsWith('--sloptimize=')) {
+      opts.sloptimizeMode = parseToolingFlagValue(arg.slice('--sloptimize='.length), '--sloptimize');
+    } else if (arg === '--graph-nav') opts.graphNavigationMode = 'enabled';
+    else if (arg === '--no-graph-nav') opts.graphNavigationMode = 'disabled';
+    else if (arg.startsWith('--graph-nav=')) {
+      opts.graphNavigationMode = parseToolingFlagValue(arg.slice('--graph-nav='.length), '--graph-nav');
+    } else {
+      throw new Error(`Unknown installer option: ${arg.slice(0, 80)}`);
+    }
+  }
+
+  return opts;
+}
+
+function formatCliHelp() {
+  return [
+    'Usage: node scripts/install-all.js [options]',
+    '',
+    'Options:',
+    '  --dry-run                             Preview sync without modifying files',
+    '  --json                                Print machine-readable JSON report',
+    '  --no-pull                             Skip git pull before syncing harnesses',
+    '  --sloptimize[=auto|enabled|disabled]  Configure SlopTimize (`st`) mode (default: CREW_SLOPTIMIZE_MODE or auto)',
+    '  --no-sloptimize                       Disable SlopTimize (`st`) prefixing and prompt lazy-load',
+    '  --graph-nav[=auto|enabled|disabled]   Configure RustyGraphify graph-nav mode (default: CREW_GRAPH_NAVIGATION_MODE or auto)',
+    '  --no-graph-nav                        Disable graph-navigation lazy-load',
+    '  -h, --help                            Show this help message',
+  ].join('\n');
+}
+
 function syncAllHarnesses(options = {}) {
   const env = options.env || process.env;
   const dryRun = Boolean(options.dryRun);
   const autoPull = options.autoPull !== false && !dryRun;
   const home = getHomeDir(env);
+
+  const tooling = resolveInstallerToolingOptions({
+    env,
+    sloptimizeMode: options.sloptimizeMode,
+    graphNavigationMode: options.graphNavigationMode,
+    sloptimizePromptPath: options.sloptimizePromptPath,
+    graphNavigationPromptPath: options.graphNavigationPromptPath,
+  });
 
   const gitBin = findBinaryOnPath('git', env);
   if (autoPull && gitBin && fs.existsSync(path.join(ROOT, '.git'))) {
@@ -1364,6 +1429,7 @@ function syncAllHarnesses(options = {}) {
   ];
 
   const registry = registerPersonaPresence({ env, dryRun });
+  const toolingConfig = writePersistedToolingConfig(tooling, { env, dryRun });
 
   return {
     version,
@@ -1371,6 +1437,8 @@ function syncAllHarnesses(options = {}) {
     dryRun,
     results,
     registry,
+    tooling,
+    toolingConfig,
   };
 }
 
@@ -1390,17 +1458,39 @@ function formatSyncReport(report) {
   if (report.registry && report.registry.action) {
     lines.push(`  Presence registry : ${report.registry.action}`);
   }
+  if (report.toolingConfig && report.toolingConfig.action) {
+    lines.push(`  Tooling policy    : ${report.toolingConfig.action}`);
+  }
   return lines.join('\n');
 }
 
 if (require.main === module) {
-  const args = process.argv.slice(2);
-  const dryRun = args.includes('--dry-run');
-  const asJson = args.includes('--json');
-  const noPull = args.includes('--no-pull');
+  let cli;
+  try {
+    cli = parseCliArgs(process.argv.slice(2));
+  } catch (err) {
+    process.stderr.write(`Error: ${err.message}\n`);
+    process.exit(1);
+  }
+  if (cli.help) {
+    process.stdout.write(formatCliHelp() + '\n');
+    process.exit(0);
+  }
 
-  const report = syncAllHarnesses({ dryRun, autoPull: !noPull });
-  if (asJson) {
+  let report;
+  try {
+    report = syncAllHarnesses({
+      dryRun: cli.dryRun,
+      autoPull: !cli.noPull,
+      sloptimizeMode: cli.sloptimizeMode,
+      graphNavigationMode: cli.graphNavigationMode,
+    });
+  } catch (err) {
+    process.stderr.write(`Error: ${err.message}\n`);
+    process.exit(1);
+  }
+
+  if (cli.json) {
     process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   } else {
     process.stdout.write(formatSyncReport(report) + '\n');
@@ -1423,6 +1513,10 @@ module.exports = {
   pruneSupersededVersions,
   readAndValidateOwnPersonaManifest,
   registerPersonaPresence,
+  parseCliArgs,
+  formatCliHelp,
+  normalizeToolingMode,
+  resolveInstallerToolingOptions,
   syncAllHarnesses,
   formatSyncReport,
 };

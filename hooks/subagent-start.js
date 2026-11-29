@@ -22,6 +22,7 @@ const {
 } = require('./lib');
 const { readLedger, formatLedgerContext } = require('./ledger');
 const { selectMemoriesForTurn, formatMemoryContext } = require('./memory');
+const { resolveRuntimeTooling, formatToolingContext } = require('./tooling');
 
 const SUBAGENT_MEMORY_TOKENS = 1500;
 
@@ -43,6 +44,8 @@ function buildSubagentContext(cwd = process.cwd(), level = 'full', env = process
       rulesText: '',
       ledgerDigest: '',
       memorySlice: '',
+      tooling: null,
+      toolingNotice: '',
       reminders: '',
       ensembleInfo: null,
       level: level || 'off',
@@ -80,7 +83,15 @@ function buildSubagentContext(cwd = process.cwd(), level = 'full', env = process
     }
   } catch { /* best-effort */ }
 
+  let tooling = null;
+  let toolingNotice = '';
+  try {
+    tooling = resolveRuntimeTooling(workspace, env);
+    toolingNotice = formatToolingContext(tooling);
+  } catch { /* best-effort */ }
+
   const parts = [rulesText];
+  if (toolingNotice) parts.push(toolingNotice);
   if (ledgerDigest) parts.push(ledgerDigest);
   if (memorySlice) parts.push(memorySlice);
   parts.push(SUBAGENT_GUARD_REMINDER);
@@ -91,6 +102,8 @@ function buildSubagentContext(cwd = process.cwd(), level = 'full', env = process
     rulesText,
     ledgerDigest,
     memorySlice,
+    tooling,
+    toolingNotice,
     reminders: SUBAGENT_GUARD_REMINDER,
     ensembleInfo,
     level,
