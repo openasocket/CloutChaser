@@ -92,7 +92,7 @@ describe('Canon §4.5 Dynamic Self-Describing Persona Manifest & Drop-In Presenc
     assert.equal(manifest.squad, 'growth');
     assert.equal(manifest.pipelinePriority, 90);
     assert.equal(manifest.storeFile, '.cloutchaser.json');
-    assert.equal(manifest.wireEnvelope, '[CLOUTCHASER-CAMPAIGN]');
+    assert.equal(manifest.wireEnvelope, '[CLOUTCHASER-PUBLISH]');
     assert.deepEqual(manifest.alterEgos, [
       { id: 'victor', name: 'Viral Victor' },
       { id: 'victoria', name: 'Viral Victoria' },
