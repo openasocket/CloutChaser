@@ -115,6 +115,7 @@ describe('Configurable SlopTimize & Graph Navigation Tooling Contract', () => {
       help: false,
       sloptimizeMode: undefined,
       graphNavigationMode: undefined,
+      antigravityMode: undefined,
     });
 
     assert.equal(installer.parseCliArgs(['--sloptimize']).sloptimizeMode, 'enabled');
