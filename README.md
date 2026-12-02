@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/safety-Draft--Only%20Default%20%2B%20Crisis%20Breaker-10b981?style=flat-square&labelColor=0b0e1a&color=10b981" alt="Draft-Only Default and Crisis Breaker">
   <img src="https://img.shields.io/badge/memory-3--Tier%20Anti--Poisoning%20Memory-38bdf8?style=flat-square&labelColor=0b0e1a&color=38bdf8" alt="3-Tier Anti-Poisoning Memory">
   <img src="https://img.shields.io/badge/automation-Crew%20Spark%20%E2%9C%A6-f59e0b?style=flat-square&labelColor=0b0e1a&color=f59e0b" alt="Crew Spark Automation">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/version-v0.1.4%20%C2%B7%20AGPL--3.0-6366f1?style=flat-square&labelColor=0b0e1a&color=6366f1" alt="v0.1.4 AGPL-3.0-only"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/version-v0.1.5%20%C2%B7%20AGPL--3.0-6366f1?style=flat-square&labelColor=0b0e1a&color=6366f1" alt="v0.1.5 AGPL-3.0-only"></a>
 </p>
 
 <p align="center">

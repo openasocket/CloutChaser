@@ -57,19 +57,18 @@ describe('8-Harness Manifest Parity & Shared Pitch', () => {
 
     const pkg = readJson('package.json');
     assert.equal(pkg.name, 'cloutchaser');
-    assert.equal(pkg.version, '0.1.4');
+    assert.equal(pkg.version, '0.1.5');
     assert.equal(pkg.pi, './pi-extension/index.js');
     assert.equal(pkg.scripts.test, 'node --test test/*.test.js');
 
     const rootPlugin = readJson('plugin.json');
     assert.equal(rootPlugin.name, 'cloutchaser');
+    assert.equal(rootPlugin.version, pkg.version);
     assert.equal(rootPlugin.skills, './skills');
+    assert.equal(rootPlugin.agents, './agents');
     assert.equal('hooks' in rootPlugin, false, 'plugin.json must not contain a hooks key');
 
-    const skillsPlugin = readJson('skills/plugin.json');
-    assert.equal(skillsPlugin.name, 'cloutchaser');
-    assert.equal(skillsPlugin.skills, '.');
-    assert.equal('hooks' in skillsPlugin, false, 'skills/plugin.json must not contain a hooks key');
+    assert.equal(fs.existsSync(path.join(ROOT, 'skills', 'plugin.json')), false, 'stray skills/plugin.json must not exist');
 
     const claudePlugin = readJson('.claude-plugin/plugin.json');
     assert.equal(claudePlugin.name, 'cloutchaser');
@@ -84,7 +83,7 @@ describe('8-Harness Manifest Parity & Shared Pitch', () => {
     const codexPlugin = readJson('.codex-plugin/plugin.json');
     assert.equal(codexPlugin.name, 'cloutchaser');
     assert.equal(codexPlugin.skills, './skills/');
-    assert.equal(codexPlugin.hooks, './hooks/claude-hooks.json');
+    assert.equal('hooks' in codexPlugin, false, '.codex-plugin/plugin.json must omit dead hooks field');
 
     const githubPlugin = readJson('.github/plugin/plugin.json');
     assert.equal(githubPlugin.name, 'cloutchaser');
@@ -109,7 +108,7 @@ describe('8-Harness Manifest Parity & Shared Pitch', () => {
 
     const grokMarketplace = readJson('.grok-plugin/marketplace.json');
     assert.equal(grokMarketplace.name, 'cloutchaser');
-    assert.equal(grokMarketplace.plugins[0].source, './skills');
+    assert.equal(grokMarketplace.plugins[0].source, './');
     assert.equal(grokMarketplace.plugins[0].category, 'growth');
 
     const geminiExt = readJson('gemini-extension.json');
@@ -122,11 +121,10 @@ describe('8-Harness Manifest Parity & Shared Pitch', () => {
     assert.ok(fs.existsSync(path.join(ROOT, '.opencode', 'plugins', 'cloutchaser.mjs')));
   });
 
-  it('enforces exact shared description pitch parity across all 10 manifest slots and README.md plus all harness install commands', () => {
+  it('enforces exact shared description pitch parity across all 9 manifest slots and README.md plus all harness install commands', () => {
     const manifestSlots = [
       ['package.json', readJson('package.json').description],
       ['plugin.json', readJson('plugin.json').description],
-      ['skills/plugin.json', readJson('skills/plugin.json').description],
       ['gemini-extension.json', readJson('gemini-extension.json').description],
       ['.claude-plugin/plugin.json', readJson('.claude-plugin/plugin.json').description],
       ['.claude-plugin/marketplace.json (root)', readJson('.claude-plugin/marketplace.json').description],
@@ -136,7 +134,7 @@ describe('8-Harness Manifest Parity & Shared Pitch', () => {
       ['.grok-plugin/marketplace.json (plugins[0])', readJson('.grok-plugin/marketplace.json').plugins[0].description],
     ];
 
-    assert.equal(manifestSlots.length, 10);
+    assert.equal(manifestSlots.length, 9);
     for (const [slotName, desc] of manifestSlots) {
       assert.equal(desc, SHARED_PITCH, `Pitch mismatch in ${slotName}`);
     }
@@ -188,13 +186,18 @@ describe('Full Repository Layout & Vendored Visual Brand Assets', () => {
       'pi-extension/index.js',
       'agents/cloutchaser.md',
       'agents/cloutchaser-reviewer.md',
-      'skills/plugin.json',
       'skills/cloutchaser/SKILL.md',
+      'skills/cloutchaser/agents/openai.yaml',
       'skills/cloutchaser-draft/SKILL.md',
+      'skills/cloutchaser-draft/agents/openai.yaml',
       'skills/cloutchaser-reply/SKILL.md',
+      'skills/cloutchaser-reply/agents/openai.yaml',
       'skills/cloutchaser-crisis/SKILL.md',
+      'skills/cloutchaser-crisis/agents/openai.yaml',
       'skills/cloutchaser-memory/SKILL.md',
+      'skills/cloutchaser-memory/agents/openai.yaml',
       'skills/cloutchaser-gain/SKILL.md',
+      'skills/cloutchaser-gain/agents/openai.yaml',
       'hooks/claude-hooks.json',
       'hooks/lib.js',
       'hooks/ensemble.js',
@@ -348,7 +351,6 @@ describe('Core Ruleset Parity & Protocol / Documentation Hygiene', () => {
       '.github/plugin/plugin.json',
       '.github/copilot-instructions.md',
       '.grok-plugin/marketplace.json',
-      'skills/plugin.json',
       'skills/cloutchaser/SKILL.md',
       'skills/cloutchaser-draft/SKILL.md',
       'skills/cloutchaser-reply/SKILL.md',
@@ -397,7 +399,7 @@ describe('Hermetic scripts/install-all.js Security, TOML Merge & Cache Pruning',
 
     const report = installer.syncAllHarnesses({ dryRun: true, env: sb.env });
     assert.equal(report.dryRun, true);
-    assert.equal(report.version, '0.1.4');
+    assert.equal(report.version, '0.1.5');
     assert.equal(report.results.length, 9);
 
     const claudeRes = report.results.find((r) => r.harness === 'Claude Code');
@@ -599,18 +601,18 @@ describe('Hermetic scripts/install-all.js Security, TOML Merge & Cache Pruning',
 
     const report = installer.syncAllHarnesses({ dryRun: false, autoPull: false, env: sb.env });
     assert.equal(report.dryRun, false);
-    assert.equal(report.version, '0.1.4');
+    assert.equal(report.version, '0.1.5');
 
     // Superseded directories pruned, active version copied cleanly
     assert.equal(fs.existsSync(claudeOld), false);
     assert.equal(
-      fs.existsSync(path.join(sb.home, '.claude', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.4', 'AGENTS.md')),
+      fs.existsSync(path.join(sb.home, '.claude', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.5', 'AGENTS.md')),
       true
     );
     assert.equal(fs.existsSync(codexOld), false);
     assert.equal(fs.existsSync(codexTemp), false);
     assert.equal(
-      fs.existsSync(path.join(sb.home, '.codex', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.4', 'AGENTS.md')),
+      fs.existsSync(path.join(sb.home, '.codex', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.5', 'AGENTS.md')),
       true
     );
     const grokToml = fs.readFileSync(path.join(grokRoot, 'config.toml'), 'utf8');

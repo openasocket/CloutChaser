@@ -26,7 +26,7 @@ CloutChaser/
 ├── CREW_PROTOCOL.md                 # 13-persona Crew wire protocol, single-owner store, trust boundary & unified 3-Tier Memory spec
 ├── LICENSE                          # MIT License
 ├── .cloutchaser.json                # Sanitized single-owner repo-local CloutChaser store (shared: true by default)
-├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.1.4")
+├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.1.5")
 ├── plugin.json                      # Root plugin manifest (skills: "./skills", NO hooks key)
 ├── gemini-extension.json            # Gemini CLI extension manifest (contextFileName: "AGENTS.md")
 ├── favicon.ico                      # Root multi-resolution ICO (16/32/48/64/128/256px)

@@ -2,17 +2,20 @@
 const _act = require('./activation');
 // PreToolUse security, publish-safety, write-protection & anti-memory-poisoning guard
 // for CloutChaser (Viral Vic):
-//   full:     blocks hard-coded secrets (including social/OAuth/bearer tokens), immutable VIBES
-//             .ai-audit/ tampering, .crew.json policy tampering, single-owner .cloutchaser.json
-//             & 12-sibling Crew store violations/censorship, .rainmaker-inbox.jsonl >= 4096B or
-//             CRLF writes, unconfirmed or crisis-tripped outbound publishing (file + Bash API),
+//   full:     blocks hard-coded secrets (including social/OAuth/bearer tokens & literal
+//             GENERIC_SECRET assignments), unsafe shell patterns (curl|sh, disabled TLS
+//             verification, chmod 777, git --no-verify), immutable VIBES .ai-audit/ &
+//             .crew.json tampering (including Codex apply_patch, Grok tools, ln -s source
+//             args, and fs.realpathSync symlink resolution), single-owner .cloutchaser.json
+//             & sibling Crew store violations/censorship, .rainmaker-inbox.jsonl >= 4096B or
+//             CRLF writes, unconfirmed or crisis-tripped outbound publishing (file + shell API),
 //             and untrusted external/event/cross-effort memory poisoning on $CREW_CONFIG_DIR &
 //             legacy .cloutchaser-memory/ paths.
-//   paranoid: also blocks literal generic secret assignments and unsafe shell/code patterns
-//             (curl|sh, disabled TLS verification, chmod 777, git commit/push --no-verify).
+//   paranoid: also blocks unsafe code patterns (disabled TLS verification in source files).
 //   lite/off: does nothing. CLOUTCHASER_GUARD=0 disables completely.
 // Zero external dependencies, Node >= 18.
 
+const fs = require('fs');
 const path = require('path');
 const { readInput, readLevel, recordGuardBlock, emitDeny,   stateDir,
   defaultLevel,
@@ -35,7 +38,48 @@ const {
 const { getDynamicSiblingStores } = require('./ensemble');
 const { UNTRUSTED_BOUNDARY_TAG_RE } = require('./memory');
 
-const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+const FILE_TOOLS = new Set([
+  'write',
+  'edit',
+  'multiedit',
+  'multi_edit',
+  'notebookedit',
+  'notebook_edit',
+  'write_file',
+  'edit_file',
+  'create_file',
+  'search_replace',
+  'apply_patch',
+  'patch_file',
+]);
+
+const SHELL_TOOLS = new Set([
+  'bash',
+  'shell',
+  'run_command',
+  'run_terminal_command',
+  'terminal',
+  'exec_command',
+  'shell_command',
+]);
+
+const FULL_WRITE_TOOLS = new Set(['write', 'write_file', 'create_file']);
+
+function normalizeTool(tool) {
+  return String(tool || '').trim().toLowerCase();
+}
+
+function isFileTool(tool) {
+  return FILE_TOOLS.has(normalizeTool(tool));
+}
+
+function isShellTool(tool) {
+  return SHELL_TOOLS.has(normalizeTool(tool));
+}
+
+function isFullWriteTool(tool) {
+  return FULL_WRITE_TOOLS.has(normalizeTool(tool));
+}
 
 const SECRETS = [
   ['private key', /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/],
@@ -170,8 +214,17 @@ function lineOf(text, index) {
   return String(text || '').slice(0, index).split('\n').length;
 }
 
-function normalizePosix(p) {
-  return path.posix.normalize(String(p || '').replace(/\\/g, '/').trim());
+function normalizePosix(p, cwdPosix = '') {
+  let s = stripInvisibleChars(String(p || '')).trim();
+  if (!s) return '';
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    s = s.slice(1, -1);
+  }
+  s = s.replace(/\\/g, '/');
+  if (cwdPosix && !s.startsWith('/') && !/^[A-Za-z]:\//.test(s)) {
+    return path.posix.normalize(path.posix.join(cwdPosix, s));
+  }
+  return path.posix.normalize(s);
 }
 
 // Normalizes path-like tokens inside a shell command to defeat `..` traversal while preserving URLs.
@@ -187,24 +240,261 @@ function normalizeShellPaths(cmd) {
   });
 }
 
-function targetFilePath(input) {
+/**
+ * Resolves symlinks on existing files or nearest existing ancestor directories (`fs.realpathSync`)
+ * so writing through a symlink pointing into `.ai-audit/**`, `.crew.json`, or protected stores
+ * cannot evade guards (`EL-01`).
+ */
+function resolveRealPathBestEffort(rawPath, cwd = process.cwd()) {
+  const norm = decodePathCandidate(rawPath);
+  if (!norm) return '';
+  const abs = path.isAbsolute(norm) ? norm : path.resolve(cwd || process.cwd(), norm);
+  try {
+    return fs.realpathSync(abs).replace(/\\/g, '/');
+  } catch {
+    // Leaf may not exist yet; walk up to nearest existing parent and resolve its realpath.
+    const suffix = [];
+    let cur = abs;
+    for (let depth = 0; depth < 32; depth += 1) {
+      const parent = path.dirname(cur);
+      if (parent === cur) break;
+      suffix.unshift(path.basename(cur));
+      cur = parent;
+      try {
+        const realParent = fs.realpathSync(cur);
+        return path.join(realParent, ...suffix).replace(/\\/g, '/');
+      } catch {
+        continue;
+      }
+    }
+    return abs.replace(/\\/g, '/');
+  }
+}
+
+function extractApplyPatchTargets(patchText) {
+  const paths = [];
+  const text = String(patchText || '');
+  const re = /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):\s*(.+)$/gm;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const p = m[1].trim();
+    if (p) paths.push(p);
+  }
+  return paths;
+}
+
+function extractFilePaths(tool, input) {
+  const t = normalizeTool(tool);
   const i = input || {};
-  return String(i.file_path || i.notebook_path || '');
+  if (t === 'apply_patch' || t === 'patch_file') {
+    const rawPatch = String(i.patch ?? i.input ?? i.content ?? i.diff ?? '');
+    const targets = extractApplyPatchTargets(rawPatch);
+    const direct = String(i.file_path || i.filePath || i.path || i.Path || '');
+    if (direct) targets.push(direct);
+    return [...new Set(targets)];
+  }
+  const single = String(
+    i.file_path || i.filePath || i.notebook_path || i.notebookPath || i.path || i.Path || i.target_file || ''
+  );
+  return single ? [single] : [];
+}
+
+function targetFilePath(input, tool = '') {
+  const paths = extractFilePaths(tool, input);
+  return paths[0] || '';
+}
+
+function splitShellSegments(command) {
+  const s = String(command || '');
+  const segments = [];
+  let cur = '';
+  let quote = null;
+  let esc = false;
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    const next = s[i + 1];
+    if (esc) { cur += ch; esc = false; continue; }
+    if (ch === '\\' && quote !== "'") { cur += ch; esc = true; continue; }
+    if (quote) { cur += ch; if (ch === quote) quote = null; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+    if (ch === ';' || ch === '\n') { if (cur.trim()) segments.push(cur.trim()); cur = ''; continue; }
+    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
+      if (cur.trim()) segments.push(cur.trim());
+      cur = '';
+      i += 1;
+      continue;
+    }
+    if (ch === '|' && next !== '>') { if (cur.trim()) segments.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) segments.push(cur.trim());
+  return segments;
+}
+
+function tokenizeShell(segment) {
+  const tokens = [];
+  let cur = '';
+  let quote = null;
+  let esc = false;
+  for (let i = 0; i < segment.length; i += 1) {
+    const ch = segment[i];
+    if (esc) { cur += ch; esc = false; continue; }
+    if (ch === '\\' && quote !== "'") { esc = true; continue; }
+    if (quote) { if (ch === quote) quote = null; else cur += ch; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (/\s/.test(ch)) { if (cur) { tokens.push(cur); cur = ''; } continue; }
+    cur += ch;
+  }
+  if (cur) tokens.push(cur);
+  return tokens;
+}
+
+function extractShellMutatedPaths(command) {
+  const targets = [];
+  const raw = String(command || '');
+  if (!raw.trim()) return targets;
+
+  const redirRe = /(?:^|[^<])(?:\d+|&)?(?:>>?|>\||<>)\s*("[^"]+"|'[^']+'|[^\s;&|]+)/g;
+  let m;
+  while ((m = redirRe.exec(raw)) !== null) {
+    const t = m[1];
+    if (t && !t.startsWith('&')) {
+      targets.push({ op: 'redirect', raw: t, norm: normalizePosix(t), line: lineOf(raw, m.index) });
+    }
+  }
+
+  let simCwd = '';
+  for (const seg of splitShellSegments(raw)) {
+    const tokens = tokenizeShell(seg);
+    if (!tokens.length) continue;
+    let idx = 0;
+    while (idx < tokens.length) {
+      const tk = tokens[idx];
+      if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tk)) { idx += 1; continue; }
+      if (tk === 'sudo' || tk === 'env' || tk === 'command' || tk === 'nohup') {
+        idx += 1;
+        while (idx < tokens.length && tokens[idx].startsWith('-')) idx += 1;
+        continue;
+      }
+      break;
+    }
+    if (idx >= tokens.length) continue;
+    const cmd = path.posix.basename(tokens[idx]).toLowerCase();
+    const args = tokens.slice(idx + 1);
+
+    if (cmd === 'cd' && args[0]) {
+      simCwd = normalizePosix(args[0], simCwd);
+      continue;
+    }
+    const pushTarget = (op, p) => {
+      if (!p || p === '-' || p === '--') return;
+      targets.push({ op, raw: p, norm: normalizePosix(p, simCwd), line: 1 });
+    };
+
+    if (['rm', 'unlink', 'shred', 'rmdir', 'touch', 'chmod', 'chown', 'chattr', 'sponge', 'tee'].includes(cmd)) {
+      for (const a of args) if (!a.startsWith('-')) pushTarget(cmd, a);
+    } else if (cmd === 'truncate') {
+      for (let i = 0; i < args.length; i += 1) {
+        if (['-s', '--size', '-r', '--reference'].includes(args[i])) { i += 1; continue; }
+        if (!args[i].startsWith('-')) pushTarget('truncate', args[i]);
+      }
+    } else if (cmd === 'mv') {
+      for (let i = 0; i < args.length; i += 1) {
+        if (args[i] === '-t' || args[i] === '--target-directory') { if (args[i + 1]) pushTarget('mv', args[i + 1]); i += 1; continue; }
+        if (args[i].startsWith('--target-directory=')) { pushTarget('mv', args[i].slice('--target-directory='.length)); continue; }
+        if (!args[i].startsWith('-')) pushTarget('mv', args[i]);
+      }
+    } else if (cmd === 'cp' || cmd === 'install' || cmd === 'ln') {
+      const pos = [];
+      let targetDir = null;
+      for (let i = 0; i < args.length; i += 1) {
+        if (args[i] === '-t' || args[i] === '--target-directory') { targetDir = args[i + 1] || null; i += 1; continue; }
+        if (args[i].startsWith('--target-directory=')) { targetDir = args[i].slice('--target-directory='.length); continue; }
+        if (!args[i].startsWith('-')) pos.push(args[i]);
+      }
+      if (targetDir) {
+        pushTarget(cmd, targetDir);
+        for (const src of pos) {
+          // EL-01: inspect `ln` / `ln -s` source args so symlinks pointing into `.ai-audit/` or `.crew.json` are blocked.
+          if (cmd === 'ln') pushTarget('ln-source', src);
+          pushTarget(cmd, path.posix.join(normalizePosix(targetDir, simCwd), path.posix.basename(normalizePosix(src))));
+        }
+      } else if (pos.length >= 2) {
+        const dest = pos[pos.length - 1];
+        pushTarget(cmd, dest);
+        for (let i = 0; i < pos.length - 1; i += 1) {
+          if (cmd === 'ln') pushTarget('ln-source', pos[i]);
+          pushTarget(cmd, path.posix.join(normalizePosix(dest, simCwd), path.posix.basename(normalizePosix(pos[i]))));
+        }
+      } else if (pos.length === 1) {
+        pushTarget(cmd, pos[0]);
+      }
+    } else if (cmd === 'dd') {
+      for (const a of args) if (a.startsWith('of=')) pushTarget('dd', a.slice(3));
+    } else if (cmd === 'sed' || cmd === 'gsed') {
+      if (args.some((a) => a === '-i' || a.startsWith('-i') || a === '--in-place' || a.startsWith('--in-place='))) {
+        for (const a of args) {
+          if (!a.startsWith('-') && a !== '' && (a.includes('/') || a.includes('.ai-audit') || a.endsWith('.json') || a.endsWith('.jsonl') || a.endsWith('.yaml'))) {
+            pushTarget('sed -i', a);
+          }
+        }
+      }
+    } else if (cmd === 'perl' && args.some((a) => /^-[a-zA-Z]*i/.test(a))) {
+      for (const a of args) if (!a.startsWith('-')) pushTarget('perl -i', a);
+    } else if (cmd === 'git') {
+      const sub = (args[0] || '').toLowerCase();
+      if (['rm', 'mv', 'clean', 'checkout', 'restore'].includes(sub)) {
+        for (const a of args.slice(1)) if (!a.startsWith('-')) pushTarget(`git ${sub}`, a);
+      }
+    } else if (['node', 'python', 'python3', 'ruby'].includes(cmd)) {
+      if (/\b(?:writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rmSync|rmdirSync|renameSync|truncateSync|copyFileSync|symlinkSync|symlink|createWriteStream|os\.remove|os\.unlink|os\.symlink|shutil\.rmtree|Path\([^)]+\)\.write_|open\([^)]*['"][wax+])/i.test(seg)) {
+        const quoted = seg.match(/["']([^"'\n]+)["']/g) || [];
+        for (const q of quoted) {
+          const inner = q.slice(1, -1);
+          if (inner.includes('.ai-audit') || inner.includes('.crew.json') || inner.includes('memory/') || inner.includes('enclaves/') || inner.endsWith('.json') || inner.endsWith('.jsonl')) {
+            pushTarget(`${cmd}-fs`, inner);
+          }
+        }
+      }
+    }
+  }
+  return targets;
 }
 
 function payload(tool, input) {
   const i = input || {};
-  switch (tool) {
-    case 'Write':
-      return i.content;
-    case 'Edit':
-      return i.new_string;
-    case 'MultiEdit':
-      return (i.edits || []).map((e) => e && e.new_string).join('\n');
-    case 'NotebookEdit':
-      return i.new_source;
-    case 'Bash':
-      return i.command;
+  switch (normalizeTool(tool)) {
+    case 'write':
+    case 'write_file':
+    case 'create_file':
+      return i.content ?? i.Content ?? '';
+    case 'edit':
+    case 'edit_file':
+    case 'search_replace':
+      return i.new_string ?? i.newString ?? i.replacement ?? i.Replacement ?? i.new_str ?? '';
+    case 'multiedit':
+    case 'multi_edit':
+      return (i.edits || []).map((e) => e && (e.new_string ?? e.newString ?? e.replacement)).join('\n');
+    case 'notebookedit':
+    case 'notebook_edit':
+      return i.new_source ?? i.newSource ?? i.content ?? '';
+    case 'apply_patch':
+    case 'patch_file': {
+      const raw = String(i.patch ?? i.input ?? i.content ?? i.diff ?? '');
+      return raw
+        .split('\n')
+        .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
+        .map((l) => l.slice(1))
+        .join('\n');
+    }
+    case 'bash':
+    case 'shell':
+    case 'run_command':
+    case 'run_terminal_command':
+    case 'terminal':
+    case 'exec_command':
+    case 'shell_command':
+      return i.command ?? i.cmd ?? i.CommandLine ?? '';
     default:
       return '';
   }
@@ -224,69 +514,102 @@ function decodePathCandidate(rawPath) {
   return normalizePosix(decoded);
 }
 
-function isAiAuditPath(rawPath) {
-  if (!rawPath) return false;
-  const norm = decodePathCandidate(rawPath);
-  const segments = norm.split('/').filter(Boolean);
-  return segments.some((seg) => canonicalSegment(seg) === '.ai-audit');
+function hasPathSegment(p, targetSeg) {
+  if (!p) return false;
+  return String(p)
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter(Boolean)
+    .some((seg) => canonicalSegment(seg) === targetSeg);
 }
 
-function isCrewPolicyPath(rawPath) {
+function isAiAuditPath(rawPath, cwd = process.cwd()) {
   if (!rawPath) return false;
   const norm = decodePathCandidate(rawPath);
-  return canonicalSegment(path.posix.basename(norm)) === '.crew.json';
+  if (hasPathSegment(norm, '.ai-audit')) return true;
+  const real = resolveRealPathBestEffort(rawPath, cwd);
+  return hasPathSegment(real, '.ai-audit');
 }
 
-function matchSiblingStoreBase(rawPath, siblingStoreSet) {
+function isCrewPolicyPath(rawPath, cwd = process.cwd()) {
+  if (!rawPath) return false;
+  const norm = decodePathCandidate(rawPath);
+  if (canonicalSegment(path.posix.basename(norm)) === '.crew.json') return true;
+  const real = resolveRealPathBestEffort(rawPath, cwd);
+  return canonicalSegment(path.posix.basename(real)) === '.crew.json';
+}
+
+function matchSiblingStoreBase(rawPath, siblingStoreSet, cwd = process.cwd()) {
   if (!rawPath) return null;
   const stores = siblingStoreSet || getSiblingStoreSet(process.env);
   const norm = decodePathCandidate(rawPath);
   const base = canonicalSegment(path.posix.basename(norm));
-  return stores.has(base) ? base : null;
+  if (stores.has(base)) return base;
+  const real = resolveRealPathBestEffort(rawPath, cwd);
+  const realBase = canonicalSegment(path.posix.basename(real));
+  return stores.has(realBase) ? realBase : null;
 }
 
-function findVibesTamper(tool, input) {
+function findVibesTamper(tool, input, cwd = process.cwd()) {
   const i = input || {};
-  if (tool === 'Bash') {
-    const rawCmd = String(i.command || '');
+  if (isShellTool(tool)) {
+    const rawCmd = String(payload(tool, i) || '');
     if (!rawCmd) return null;
+    for (const hit of extractShellMutatedPaths(rawCmd)) {
+      if (isAiAuditPath(hit.norm, cwd) || isAiAuditPath(hit.raw, cwd)) {
+        return { where: `${hit.op}: ${hit.norm || hit.raw}`, line: hit.line || 1 };
+      }
+    }
     const normCmd = normalizeShellPaths(normalizeUnicodeForGuard(rawCmd));
     const m = VIBES_TAMPER_SHELL.exec(normCmd);
     if (m) return { where: 'this command', line: lineOf(normCmd, m.index) };
     return null;
   }
-  if (FILE_TOOLS.has(tool)) {
-    const rawPath = targetFilePath(i);
-    if (!rawPath) return null;
-    if (isAiAuditPath(rawPath)) return { where: rawPath, line: 1 };
+  if (isFileTool(tool)) {
+    for (const rawPath of extractFilePaths(tool, i)) {
+      if (isAiAuditPath(rawPath, cwd)) return { where: rawPath, line: 1 };
+    }
   }
   return null;
 }
 
-function findCrewPolicyTamper(tool, input) {
+function findCrewPolicyTamper(tool, input, cwd = process.cwd()) {
   const i = input || {};
-  if (tool === 'Bash') {
-    const rawCmd = String(i.command || '');
+  if (isShellTool(tool)) {
+    const rawCmd = String(payload(tool, i) || '');
     if (!rawCmd) return null;
+    for (const hit of extractShellMutatedPaths(rawCmd)) {
+      if (isCrewPolicyPath(hit.norm, cwd) || isCrewPolicyPath(hit.raw, cwd)) {
+        return { where: `${hit.op}: ${hit.norm || hit.raw}`, line: hit.line || 1 };
+      }
+    }
     const normCmd = normalizeShellPaths(normalizeUnicodeForGuard(rawCmd));
     const m = CREW_POLICY_TAMPER_SHELL.exec(normCmd);
     if (m) return { where: 'this command', line: lineOf(normCmd, m.index) };
     return null;
   }
-  if (FILE_TOOLS.has(tool)) {
-    const rawPath = targetFilePath(i);
-    if (!rawPath) return null;
-    if (isCrewPolicyPath(rawPath)) return { where: rawPath, line: 1 };
+  if (isFileTool(tool)) {
+    for (const rawPath of extractFilePaths(tool, i)) {
+      if (isCrewPolicyPath(rawPath, cwd)) return { where: rawPath, line: 1 };
+    }
   }
   return null;
 }
 
-function findSiblingStoreTamper(tool, input, env = process.env) {
+function findSiblingStoreTamper(tool, input, env = process.env, cwd = process.cwd()) {
   const i = input || {};
   const siblingStores = getSiblingStoreSet(env);
-  if (tool === 'Bash') {
-    const rawCmd = String(i.command || '');
+  if (isShellTool(tool)) {
+    const rawCmd = String(payload(tool, i) || '');
     if (!rawCmd) return null;
+    for (const hit of extractShellMutatedPaths(rawCmd)) {
+      const store =
+        matchSiblingStoreBase(hit.norm, siblingStores, cwd) ||
+        matchSiblingStoreBase(hit.raw, siblingStores, cwd);
+      if (store) {
+        return { store, where: `${hit.op}: ${hit.norm || hit.raw}`, line: hit.line || 1 };
+      }
+    }
     const shellRe = buildSiblingStoreTamperShell(siblingStores);
     if (!shellRe) return null;
     const normCmd = normalizeShellPaths(normalizeUnicodeForGuard(rawCmd));
@@ -297,11 +620,11 @@ function findSiblingStoreTamper(tool, input, env = process.env) {
     }
     return null;
   }
-  if (FILE_TOOLS.has(tool)) {
-    const rawPath = targetFilePath(i);
-    if (!rawPath) return null;
-    const store = matchSiblingStoreBase(rawPath, siblingStores);
-    if (store) return { store, where: rawPath, line: 1 };
+  if (isFileTool(tool)) {
+    for (const rawPath of extractFilePaths(tool, i)) {
+      const store = matchSiblingStoreBase(rawPath, siblingStores, cwd);
+      if (store) return { store, where: rawPath, line: 1 };
+    }
   }
   return null;
 }
@@ -323,8 +646,8 @@ function findUnsafePublish(tool, input, env = process.env, cwd = null) {
   const crisisTripped = isWorkspaceCrisisTripped(workspaceRoot, env);
   const confirmed = Boolean(env && env.CLOUTCHASER_CONFIRM_PUBLISH === '1');
 
-  if (tool === 'Bash') {
-    const rawCmd = String(i.command || '');
+  if (isShellTool(tool)) {
+    const rawCmd = String(payload(tool, i) || '');
     if (!rawCmd) return null;
     for (const [kind, re] of LIVE_SOCIAL_PUBLISH_ENDPOINTS) {
       const m = re.exec(rawCmd);
@@ -354,16 +677,20 @@ function findUnsafePublish(tool, input, env = process.env, cwd = null) {
     return null;
   }
 
-  if (FILE_TOOLS.has(tool)) {
-    const rawPath = targetFilePath(i);
-    if (!rawPath) return null;
-    const norm = decodePathCandidate(rawPath);
-    if (canonicalSegment(path.posix.basename(norm)) !== CLOUTCHASER_FILE) return null;
+  if (isFileTool(tool)) {
+    const targets = extractFilePaths(tool, i);
+    const hitsCloutStore = targets.some((rawPath) => {
+      const norm = decodePathCandidate(rawPath);
+      if (canonicalSegment(path.posix.basename(norm)) === CLOUTCHASER_FILE) return true;
+      const real = resolveRealPathBestEffort(rawPath, workspaceRoot);
+      return canonicalSegment(path.posix.basename(real)) === CLOUTCHASER_FILE;
+    });
+    if (!hitsCloutStore) return null;
 
     const text = String(payload(tool, i) || '');
     if (!text) return null;
 
-    if (tool === 'Write') {
+    if (isFullWriteTool(tool)) {
       let parsed = null;
       try {
         parsed = JSON.parse(text);
@@ -451,21 +778,25 @@ function findUnsafePublish(tool, input, env = process.env, cwd = null) {
   return null;
 }
 
-function findMemoryPoisoning(tool, input, env = process.env) {
+function findMemoryPoisoning(tool, input, env = process.env, cwd = process.cwd()) {
   const i = input || {};
   const taintedEnv = Boolean(env && env.CLOUTCHASER_UNTRUSTED_TAINT === '1');
 
-  if (FILE_TOOLS.has(tool)) {
-    const rawPath = targetFilePath(i);
-    if (!rawPath) return null;
-    const norm = normalizePosix(rawPath);
-    if (!PROTECTED_MEMORY_PATH_RE.test(norm)) return null;
+  if (isFileTool(tool)) {
+    const targets = extractFilePaths(tool, i);
+    const matchedPath = targets.find((rawPath) => {
+      const norm = normalizePosix(rawPath);
+      if (PROTECTED_MEMORY_PATH_RE.test(norm)) return true;
+      const real = resolveRealPathBestEffort(rawPath, cwd);
+      return PROTECTED_MEMORY_PATH_RE.test(real);
+    });
+    if (!matchedPath) return null;
 
     const text = String(payload(tool, i) || '');
     const tagMatch = UNTRUSTED_BOUNDARY_TAG_RE.exec(text);
     if (tagMatch || taintedEnv) {
       return {
-        where: rawPath,
+        where: matchedPath,
         line: tagMatch ? lineOf(text, tagMatch.index) : 1,
         reason: tagMatch
           ? `untrusted boundary tag (${tagMatch[0]}) detected in payload targeting protected memory`
@@ -475,19 +806,23 @@ function findMemoryPoisoning(tool, input, env = process.env) {
     return null;
   }
 
-  if (tool === 'Bash') {
-    const rawCmd = String(i.command || '');
+  if (isShellTool(tool)) {
+    const rawCmd = String(payload(tool, i) || '');
     if (!rawCmd) return null;
     const normCmd = normalizeShellPaths(rawCmd);
     const pathMatch = PROTECTED_MEMORY_PATH_RE.exec(normCmd);
-    if (!pathMatch) return null;
-    if (!MEMORY_MUTATE_SHELL_RE.test(normCmd)) return null;
+    const hitMutated = extractShellMutatedPaths(rawCmd).some((hit) =>
+      PROTECTED_MEMORY_PATH_RE.test(hit.norm) ||
+      PROTECTED_MEMORY_PATH_RE.test(resolveRealPathBestEffort(hit.norm || hit.raw, cwd))
+    );
+    if (!pathMatch && !hitMutated) return null;
+    if (!hitMutated && !MEMORY_MUTATE_SHELL_RE.test(normCmd)) return null;
 
     const tagMatch = UNTRUSTED_BOUNDARY_TAG_RE.exec(rawCmd);
     if (tagMatch || taintedEnv) {
       return {
         where: 'this command',
-        line: tagMatch ? lineOf(rawCmd, tagMatch.index) : lineOf(normCmd, pathMatch.index),
+        line: tagMatch ? lineOf(rawCmd, tagMatch.index) : (pathMatch ? lineOf(normCmd, pathMatch.index) : 1),
         reason: tagMatch
           ? `untrusted boundary tag (${tagMatch[0]}) detected in Bash mutation of protected memory`
           : 'CLOUTCHASER_UNTRUSTED_TAINT=1 is active during Bash mutation of protected memory',
@@ -498,9 +833,10 @@ function findMemoryPoisoning(tool, input, env = process.env) {
   return null;
 }
 
-function findSecret(text, level) {
+function findSecret(text, level = 'full') {
   const raw = String(text || '');
   if (!raw) return null;
+  const checkGeneric = level === 'full' || level === 'paranoid' || !level;
   const views = buildInspectionViews(raw);
   for (const { view, text: viewText } of views) {
     for (const [kind, re] of SECRETS) {
@@ -513,7 +849,8 @@ function findSecret(text, level) {
         };
       }
     }
-    if (level === 'paranoid') {
+    // EL-04: GENERIC_SECRET active at default `full` level (and `paranoid`), not hidden behind paranoid-only.
+    if (checkGeneric) {
       const m = GENERIC_SECRET.exec(viewText);
       if (m && !PLACEHOLDER.test(m[1])) {
         return {
@@ -562,9 +899,10 @@ function check(tool, input, level, env = process.env, cwd = null) {
   if (level !== 'full' && level !== 'paranoid') return null;
 
   const i = input || {};
+  const workspaceRoot = cwd || i.cwd || (env && env.CLOUTCHASER_CWD) || process.cwd();
 
   // 1. Fail-closed immutable VIBES (.ai-audit/) provenance protection
-  const vibes = findVibesTamper(tool, i);
+  const vibes = findVibesTamper(tool, i, workspaceRoot);
   if (vibes) {
     return (
       `cloutchaser blocked this ${tool}: it modifies or deletes an immutable VIBES provenance or evidence artifact (${vibes.where}, line ${vibes.line}). ` +
@@ -573,7 +911,7 @@ function check(tool, input, level, env = process.env, cwd = null) {
   }
 
   // 2. Crew Executive policy store (.crew.json) write-protection
-  const crewPolicy = findCrewPolicyTamper(tool, i);
+  const crewPolicy = findCrewPolicyTamper(tool, i, workspaceRoot);
   if (crewPolicy) {
     return (
       `cloutchaser blocked this ${tool}: .crew.json is a read-only Crew Executive policy store (${crewPolicy.where}, line ${crewPolicy.line}). ` +
@@ -582,7 +920,7 @@ function check(tool, input, level, env = process.env, cwd = null) {
   }
 
   // 3. Anti-Memory-Poisoning Gate ($CREW_CONFIG_DIR & legacy .cloutchaser-memory/)
-  const poison = findMemoryPoisoning(tool, i, env);
+  const poison = findMemoryPoisoning(tool, i, env, workspaceRoot);
   if (poison) {
     return (
       `cloutchaser blocked this ${tool}: Anti-Memory-Poisoning Gate (${poison.where}, line ${poison.line}) — ${poison.reason}. ` +
@@ -590,14 +928,14 @@ function check(tool, input, level, env = process.env, cwd = null) {
     );
   }
 
-  // 4. Outbound publish & Crisis Circuit Breaker safety gate (Bash live API + .cloutchaser.json status="published")
-  const unsafePub = findUnsafePublish(tool, i, env, cwd);
+  // 4. Outbound publish & Crisis Circuit Breaker safety gate (shell live API + .cloutchaser.json status="published")
+  const unsafePub = findUnsafePublish(tool, i, env, workspaceRoot);
   if (unsafePub) {
     return `cloutchaser blocked this ${tool}: ${unsafePub.detail} (line ${unsafePub.line}).`;
   }
 
   // 5. Hard-block ALL sibling .<peer>.json Crew stores unconditionally (core + dynamic §4.5 registry)
-  const siblingTamper = findSiblingStoreTamper(tool, i, env);
+  const siblingTamper = findSiblingStoreTamper(tool, i, env, workspaceRoot);
   if (siblingTamper) {
     return (
       `cloutchaser blocked this ${tool} to sibling Crew store (${siblingTamper.store}): Single-Owner Store rule unconditionally forbids direct mutation of sibling .<peer>.json stores. ` +
@@ -606,51 +944,59 @@ function check(tool, input, level, env = process.env, cwd = null) {
   }
 
   const text = String(payload(tool, i) || '');
-  const rawPath = targetFilePath(i);
-  const normPath = rawPath ? decodePathCandidate(rawPath) : '';
-  const baseName = normPath ? canonicalSegment(path.posix.basename(normPath)) : '';
-  const where = tool === 'Bash' ? 'this command' : rawPath || 'this file';
+  const fileTargets = isFileTool(tool) ? extractFilePaths(tool, i) : [];
+  const rawPath = fileTargets[0] || '';
+  const where = isShellTool(tool) ? 'this command' : rawPath || 'this file';
 
-  // 6. Single-Owner Store protection & RT-GATE-01 multi-view censorship on .cloutchaser.json
-  if (FILE_TOOLS.has(tool) && baseName === CLOUTCHASER_FILE) {
-    if (env && env.CLOUTCHASER_ROLE === 'worker') {
-      return (
-        `cloutchaser blocked this ${tool} to .cloutchaser.json: only Viral Vic (CloutChaser) may mutate .cloutchaser.json. ` +
-        'Append censored proposals to .rainmaker-inbox.jsonl instead.'
-      );
-    }
-    if (tool === 'Write') {
-      const badLedger = checkCloutchaserJson(text, { enforcePublishGate: true, env });
-      if (badLedger) {
-        return (
-          `cloutchaser blocked this Write to .cloutchaser.json: ${badLedger}. ` +
-          'Keep .cloutchaser.json strictly censored (no secrets, URLs, IPs, emails, local paths, or CUI/ITAR/PHI/PAN) and publish-gated.'
-        );
-      }
-    } else if (text) {
-      const sensitiveErr = checkSensitiveOrRegulated(text);
-      if (sensitiveErr) {
-        return (
-          `cloutchaser blocked this ${tool} to .cloutchaser.json: ${sensitiveErr}. ` +
-          'Never store secrets, URLs, internal hosts, IPs, emails, local paths, or regulated markers in .cloutchaser.json.'
-        );
-      }
-    }
-  }
+  // 6. Single-Owner Store protection & RT-GATE-01 multi-view censorship on .cloutchaser.json & .rainmaker-inbox.jsonl
+  if (isFileTool(tool)) {
+    for (const targetPath of fileTargets) {
+      const normPath = decodePathCandidate(targetPath);
+      const realPath = resolveRealPathBestEffort(targetPath, workspaceRoot);
+      const baseName = canonicalSegment(path.posix.basename(normPath));
+      const realBaseName = canonicalSegment(path.posix.basename(realPath));
 
-  if (FILE_TOOLS.has(tool) && baseName === RAINMAKER_INBOX_FILE) {
-    const badInbox = tool === 'Write' ? checkCrewStoreJson(text, normPath) : checkInboxFragment(text);
-    if (badInbox) {
-      return (
-        `cloutchaser blocked this ${tool} to ${RAINMAKER_INBOX_FILE}: ${badInbox}. ` +
-        'Records in .rainmaker-inbox.jsonl must be strictly censored, LF-only (zero CR), and < 4096 UTF-8 bytes per line.'
-      );
+      if (baseName === CLOUTCHASER_FILE || realBaseName === CLOUTCHASER_FILE) {
+        if (env && env.CLOUTCHASER_ROLE === 'worker') {
+          return (
+            `cloutchaser blocked this ${tool} to .cloutchaser.json: only Viral Vic (CloutChaser) may mutate .cloutchaser.json. ` +
+            'Append censored proposals to .rainmaker-inbox.jsonl instead.'
+          );
+        }
+        if (isFullWriteTool(tool)) {
+          const badLedger = checkCloutchaserJson(text, { enforcePublishGate: true, env });
+          if (badLedger) {
+            return (
+              `cloutchaser blocked this ${tool} to .cloutchaser.json: ${badLedger}. ` +
+              'Keep .cloutchaser.json strictly censored (no secrets, URLs, IPs, emails, local paths, or CUI/ITAR/PHI/PAN) and publish-gated.'
+            );
+          }
+        } else if (text) {
+          const sensitiveErr = checkSensitiveOrRegulated(text);
+          if (sensitiveErr) {
+            return (
+              `cloutchaser blocked this ${tool} to .cloutchaser.json: ${sensitiveErr}. ` +
+              'Never store secrets, URLs, internal hosts, IPs, emails, local paths, or regulated markers in .cloutchaser.json.'
+            );
+          }
+        }
+      }
+
+      if (baseName === RAINMAKER_INBOX_FILE || realBaseName === RAINMAKER_INBOX_FILE) {
+        const badInbox = isFullWriteTool(tool) ? checkCrewStoreJson(text, normPath) : checkInboxFragment(text);
+        if (badInbox) {
+          return (
+            `cloutchaser blocked this ${tool} to ${RAINMAKER_INBOX_FILE}: ${badInbox}. ` +
+            'Records in .rainmaker-inbox.jsonl must be strictly censored, LF-only (zero CR), and < 4096 UTF-8 bytes per line.'
+          );
+        }
+      }
     }
   }
 
   if (!text) return null;
 
-  // 7. Hardcoded secrets (including X/Twitter/social bearer & OAuth tokens; literal assignments in paranoid)
+  // 7. Hardcoded secrets (including X/Twitter/social bearer & OAuth tokens + GENERIC_SECRET at full & paranoid — EL-04)
   const secret = findSecret(text, level);
   if (secret) {
     return (
@@ -659,11 +1005,17 @@ function check(tool, input, level, env = process.env, cwd = null) {
     );
   }
 
-  // 8. Paranoid unsafe shell/code patterns
-  if (level === 'paranoid') {
-    const unsafe = findUnsafe(text, tool === 'Bash' ? UNSAFE_SHELL : UNSAFE_CODE);
-    if (unsafe) {
-      return `cloutchaser (paranoid) blocked this ${tool}: ${unsafe.kind} (${where}, line ${unsafe.line}).`;
+  // 8. Unsafe shell patterns (active at default `full` AND `paranoid` — EL-04) + paranoid unsafe code patterns
+  if (isShellTool(tool)) {
+    const unsafeShell = findUnsafe(text, UNSAFE_SHELL);
+    if (unsafeShell) {
+      const tag = level === 'paranoid' ? 'cloutchaser (paranoid)' : 'cloutchaser';
+      return `${tag} blocked this ${tool}: ${unsafeShell.kind} (${where}, line ${unsafeShell.line}).`;
+    }
+  } else if (level === 'paranoid') {
+    const unsafeCode = findUnsafe(text, UNSAFE_CODE);
+    if (unsafeCode) {
+      return `cloutchaser (paranoid) blocked this ${tool}: ${unsafeCode.kind} (${where}, line ${unsafeCode.line}).`;
     }
   }
 
@@ -671,6 +1023,8 @@ function check(tool, input, level, env = process.env, cwd = null) {
 }
 
 module.exports = {
+  FILE_TOOLS,
+  SHELL_TOOLS,
   check,
   getSiblingStoreSet,
   findSecret,
@@ -679,6 +1033,10 @@ module.exports = {
   findSiblingStoreTamper,
   findUnsafePublish,
   findMemoryPoisoning,
+  extractApplyPatchTargets,
+  extractFilePaths,
+  extractShellMutatedPaths,
+  resolveRealPathBestEffort,
   payload,
 };
 
@@ -694,9 +1052,11 @@ if (require.main === module) {
     });
     if (!_actRes.active) return;
     const cwd = input.cwd || process.cwd();
+    const toolName = input.tool_name || input.toolName || input.tool || '';
+    const toolInput = input.tool_input || input.toolInput || input.input || input.arguments || {};
     const reason = check(
-      input.tool_name,
-      input.tool_input,
+      toolName,
+      toolInput,
       _actRes.level,
       process.env,
       cwd
@@ -712,10 +1072,14 @@ if (require.main === module) {
               ? 'unsafe-publish'
               : reason.includes('.cloutchaser.json') || reason.includes('Crew store') || reason.includes('.rainmaker-inbox.jsonl')
                 ? 'ledger-gatekeeper'
-                : reason.includes('(paranoid)')
+                : reason.includes('(paranoid)') ||
+                    reason.includes('piping a download') ||
+                    reason.includes('TLS verification') ||
+                    reason.includes('world-writable') ||
+                    reason.includes('skipping git hooks')
                   ? 'unsafe-op'
                   : 'secret';
-      recordGuardBlock(input.session_id, kind, cwd);
+      recordGuardBlock(input.session_id || input.sessionId, kind, cwd);
       emitDeny(reason);
     }
   })().finally(() => setTimeout(() => process.exit(0), 0));

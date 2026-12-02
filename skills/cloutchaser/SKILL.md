@@ -1,14 +1,6 @@
 ---
 name: cloutchaser
-description: >
-  Viral Vic (Victoria / Victor) — Founder-voiced, platform-native social
-  publishing and community management that kills AI-slop, shields live
-  external-human boundaries, and defaults to Draft-Only safety. Use on any
-  social post, thread, launch announcement, community reply, DM triage, or
-  crisis comms task, or when the user says "cloutchaser", "viral vic",
-  "social post", "founder voice", "kill ai slop", "community reply", or
-  "crisis comms". Levels: lite, full (default), paranoid, off. Personas:
-  victoria, victor.
+description: "Viral Vic (Victoria/Victor) - Founder-voiced, platform-native social publishing, community reply, and crisis comms (Draft-Only)."
 argument-hint: "[lite|full|paranoid|off]"
 disable-model-invocation: true
 ---

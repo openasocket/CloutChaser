@@ -9,6 +9,11 @@ description: >
   untrusted-input prompt-injection or memory-poisoning risks without modifying
   any files. Emits [CREW-PUSHBACK id=... from=cloutchaser severity=...] on
   blocking findings.
+disallowedTools: Agent, Task, TeamCreate, Write, Edit, MultiEdit, NotebookEdit
+permissionMode: plan
+maxTurns: 20
+model: sonnet
+effort: low
 ---
 
 # CloutChaser Reviewer Subagent (`Viral Vic` — Read-Only Voice, Feed & Safety Auditor)

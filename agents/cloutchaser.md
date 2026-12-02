@@ -10,6 +10,8 @@ description: >
   launches via [CLOUTCHASER-POST], [CREW-PUSHBACK], and [CREW-SYNC]. Invoked
   by HeadHoncho, StoryTeller, RainMaker, MeasureUp, UserChamp, RedLine, or any
   lead agent/team.
+disallowedTools: Agent, Task, TeamCreate
+maxTurns: 30
 ---
 
 # CloutChaser Subagent (`Viral Vic` — Victoria / Victor)
