@@ -1,15 +1,6 @@
 ---
 name: cloutchaser-crisis
-description: >
-  Crisis Circuit Breaker and Incident Comms workflow for Viral Vic (Victoria /
-  Victor): handles automatic trip conditions (sentiment/anomaly spike, outage,
-  security disclosure, legal/policy threat, peer alerts), immediately holds
-  outbound drafts (held_crisis) and forces revert to Step 1 Draft-Only, emits
-  mandatory severity=hard-block [CREW-PUSHBACK] escalation to HeadHoncho /
-  Human (SafeGateNonOverridable), coordinates via [CREW-SYNC] with RedLine,
-  InfraSmith, and UserChamp, and stages calm factual holding statements
-  requiring PublishPublic confirmation. Use for /cloutchaser-crisis, "crisis
-  comms", "trip crisis breaker", "pause publishing", or "incident statement".
+description: "Crisis Circuit Breaker & incident comms: hold drafts (held_crisis), revert to Step 1 Draft-Only, hard-block escalation, holding copy."
 argument-hint: "[status|trip <reason>|clear|draft]"
 disable-model-invocation: true
 ---

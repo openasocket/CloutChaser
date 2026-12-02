@@ -1,16 +1,6 @@
 ---
 name: cloutchaser-memory
-description: >
-  Unified $CREW_CONFIG_DIR (~/.config/crew) 3-Tier Memory Inspector and
-  governance guide for Viral Vic (Victoria / Victor): supports inspect (list),
-  pin, edit, forget, and reset across Tier 1 agent-local buckets
-  (preferences.jsonl, insights.jsonl, learned-skills/, dead-ends.jsonl),
-  Tier 2 team memory, Tier 3 grpo-signals.jsonl, and the Hard Compliance
-  Compartment Wall (enclaves/<enclave-id>/), enforcing < 4096-byte LF-only
-  JSONL envelopes, deviation-driven injection budgets (<= 1,500-2,500 tok/turn),
-  and Anti-Memory-Poisoning Memory Write Authority. Use for /cloutchaser-memory,
-  "/cloutchaser memory", "inspect memory", "pin preference", "forget memory",
-  or "audit grpo signals".
+description: "Inspect, pin, edit, forget, or reset CloutChaser $CREW_CONFIG_DIR 3-tier memory, GRPO signals, and enclave compartment isolation."
 argument-hint: "[inspect|pin <id>|edit <id> <summary>|forget <id>|reset [bucket]]"
 disable-model-invocation: true
 ---

@@ -1,15 +1,7 @@
 ---
 name: cloutchaser-gain
-description: >
-  Local voice, safety, memory, VIBES provenance, and Crew Spark telemetry
-  report for CloutChaser (Viral Vic — Victoria / Victor): summarizes staged
-  vs. confirmed [CLOUTCHASER-POST] drafts, [CREW-PUSHBACK] escalations,
-  anti-slop catches, PreToolUse prompt-injection / memory-poisoning /
-  write-protection blocks, Crisis Circuit Breaker activations, unified
-  $CREW_CONFIG_DIR memory & grpo-signals.jsonl health, read-only .ai-audit/
-  VIBES metrics, and .crew/sparks.yaml (with optional .maestro/cue.yaml
-  read-fallback) activity. Use for /cloutchaser-gain, "/cloutchaser gain",
-  "cloutchaser stats", or "what has vic caught".
+description: "Local read-only report of CloutChaser drafts, anti-slop catches, PreToolUse guard blocks, memory health, VIBES, and Crew Spark."
+argument-hint: "[summary|full]"
 disable-model-invocation: true
 ---
 

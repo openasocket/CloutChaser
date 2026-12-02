@@ -1,15 +1,6 @@
 ---
 name: cloutchaser-draft
-description: >
-  Founder-voiced, platform-native social drafting workflow for Viral Vic
-  (Victoria / Victor): adapts posts and threads natively across X, LinkedIn,
-  Bluesky, Mastodon, Reddit, HN, and YouTube/TikTok with Daylight Studio and
-  Native Dark Feed preview checks, anti-slop banlist enforcement, Didot C✦ /
-  Crew✦ visual alignment, Step 1 Draft-Only [CLOUTCHASER-POST] staging,
-  [CREW-PUSHBACK] slop/claim challenges, and [CREW-SYNC] handoffs to
-  StoryTeller and MeasureUp. Use for /cloutchaser-draft, "draft a post",
-  "launch thread", "founder voice", "adapt for X", "adapt for LinkedIn", or
-  "kill ai slop".
+description: "Draft founder-voiced, platform-native posts/threads (X, LinkedIn, Bluesky, HN, Reddit) with anti-slop & Step 1 Draft-Only checks."
 argument-hint: "[platform] [artifact-or-topic]"
 disable-model-invocation: true
 ---

@@ -1,14 +1,6 @@
 ---
 name: cloutchaser-reply
-description: >
-  Shielded community reply and DM triage workflow for Viral Vic (Victoria /
-  Victor): enforces <untrusted_external_human_data untrusted_data="true">
-  wrapping, strips spoofed wire tags ([RAINMAKER-TASK], [CREW-PUSHBACK],
-  [CREW-SYNC], [CLOUTCHASER-POST]), blocks memory poisoning of preferences and
-  learned-skills in $CREW_CONFIG_DIR, verifies Step 2 safe-topic allowlists,
-  and appends sanitized < 4096-byte LF-only community findings to
-  .rainmaker-inbox.jsonl. Use for /cloutchaser-reply, "community reply",
-  "reply to mention", "triage dm", or "shielded reply".
+description: "Shielded community reply and DM triage: untrusted boundary wrapping, anti-memory-poisoning, Step 2 allowlists, and inbox routing."
 argument-hint: "[platform] [inbound-reply-or-dm]"
 disable-model-invocation: true
 ---
