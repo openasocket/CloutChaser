@@ -59,7 +59,7 @@ describe('9-Harness Manifest Parity & Shared Pitch', () => {
     assert.equal(pkg.name, 'cloutchaser');
     assert.equal(pkg.version, '0.1.6');
     assert.equal(pkg.pi, './pi-extension/index.js');
-    assert.equal(pkg.scripts.test, 'node --test test');
+    assert.equal(pkg.scripts.test, 'node --test');
 
     const rootPlugin = readJson('plugin.json');
     assert.equal(rootPlugin.name, 'cloutchaser');
