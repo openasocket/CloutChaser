@@ -244,7 +244,7 @@ Scheduled draft briefings and cross-team launch listeners are configured under *
 
 ## 11. Verification & Acceptance Criteria
 
-1. `npm test` (`node --test test/*.test.js`) passes 100% with zero external dependencies on Node `>= 18`.
+1. `npm test` (`node --test test`) passes 100% with zero external dependencies on Node `>= 18`.
 2. `AGENTS.md` and `skills/cloutchaser/SKILL.md` body after YAML frontmatter are byte-identical (`<= 110` lines) with zero harness-internal tokens.
 3. All 10 manifest description slots + `README.md` carry the exact shared CloutChaser description pitch, and `hooks/hooks.json` is absent.
 4. `node scripts/install-all.js --dry-run --json` exits `0` and emits valid JSON covering all 8 harnesses.

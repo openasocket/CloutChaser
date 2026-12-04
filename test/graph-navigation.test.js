@@ -20,9 +20,10 @@ function readUtf8(relPath) {
 }
 
 function extractSection(markdown, heading) {
-  const idx = markdown.indexOf(`## ${heading}\n`);
+  const normalized = markdown.replace(/\r\n/g, '\n');
+  const idx = normalized.indexOf(`## ${heading}\n`);
   if (idx === -1) return null;
-  const after = markdown.slice(idx + `## ${heading}\n`.length);
+  const after = normalized.slice(idx + `## ${heading}\n`.length);
   const nextHeading = after.search(/^## /m);
   return (nextHeading === -1 ? after : after.slice(0, nextHeading)).trim();
 }
@@ -301,7 +302,7 @@ describe('Configurable SlopTimize & Graph Navigation Tooling Contract', () => {
     // 1. Prompt parity & anti-bloat contract in AGENTS.md / skills/cloutchaser/SKILL.md
     const agentsText = readUtf8('AGENTS.md');
     const skillRaw = readUtf8('skills/cloutchaser/SKILL.md');
-    const skillBody = skillRaw.replace(/^---[\s\S]*?---\n\n?/, '');
+    const skillBody = skillRaw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n(?:\r?\n)?/, '');
     const draftSkill = readUtf8('skills/cloutchaser-draft/SKILL.md');
 
     assert.equal(skillBody, agentsText, 'skills/cloutchaser/SKILL.md body must stay byte-identical to AGENTS.md');

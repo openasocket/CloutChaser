@@ -59,7 +59,7 @@ describe('9-Harness Manifest Parity & Shared Pitch', () => {
     assert.equal(pkg.name, 'cloutchaser');
     assert.equal(pkg.version, '0.1.6');
     assert.equal(pkg.pi, './pi-extension/index.js');
-    assert.equal(pkg.scripts.test, 'node --test test/*.test.js');
+    assert.equal(pkg.scripts.test, 'node --test test');
 
     const rootPlugin = readJson('plugin.json');
     assert.equal(rootPlugin.name, 'cloutchaser');
@@ -312,7 +312,7 @@ describe('Core Ruleset Parity & Protocol / Documentation Hygiene', () => {
   it('enforces AGENTS.md and skills/cloutchaser/SKILL.md byte-identical body parity, <= 110 lines, required contract terms, and zero forbidden terms', () => {
     const agentsText = readUtf8('AGENTS.md');
     const skillRaw = readUtf8('skills/cloutchaser/SKILL.md');
-    const skillBody = skillRaw.replace(/^---[\s\S]*?---\n\n?/, '');
+    const skillBody = skillRaw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n(?:\r?\n)?/, '');
 
     assert.equal(skillBody, agentsText, 'skills/cloutchaser/SKILL.md body after frontmatter must be byte-identical to AGENTS.md');
 
