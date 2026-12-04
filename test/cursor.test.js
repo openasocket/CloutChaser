@@ -41,7 +41,7 @@ test('Cursor plugin manifests, .mdc rule, and cursor-hooks.json match package.js
     assert.ok(cursorHooks.hooks[ev][0].command.includes('cursor-adapter.js'));
   }
 
-  assert.ok(mdcRule.startsWith('---\n'), '.mdc rule must have YAML frontmatter');
+  assert.ok(/^---\r?\n/.test(mdcRule), '.mdc rule must have YAML frontmatter');
   assert.ok(mdcRule.includes('alwaysApply: false'), '.mdc rule must default to lazy alwaysApply: false');
 });
 
@@ -179,7 +179,7 @@ test('Cursor sync installs plugin/agents/rules, prunes duplicate standalone skil
   const hooksAfter = JSON.parse(fs.readFileSync(path.join(cursorDir, 'hooks.json'), 'utf8'));
   assert.strictEqual(hooksAfter.hooks.sessionStart.length, 2);
   assert.ok(hooksAfter.hooks.sessionStart.some((h) => h.command.includes('custom-hook.js')));
-  assert.ok(hooksAfter.hooks.sessionStart.some((h) => h.command.includes('cloutchaser/hooks/cursor-adapter.js')));
+  assert.ok(hooksAfter.hooks.sessionStart.some((h) => h.command.replace(/\\/g, '/').includes('cloutchaser/hooks/cursor-adapter.js')));
 
   // Second merge is idempotent (no duplicate entries)
   const mergedAgain = mergeCursorHooksJson(hooksAfter, 'cloutchaser', path.join(cursorDir, 'plugins', 'cloutchaser'));

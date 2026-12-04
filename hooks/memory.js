@@ -420,7 +420,7 @@ function serializeLearnedSkillMarkdown(record, bodyText = '') {
 
 function parseLearnedSkillMarkdown(raw, filePath) {
   const text = String(raw || '').replace(/\r/g, '');
-  const fmMatch = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
+  const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   const meta = {};
   let body = text.trim();
   if (fmMatch) {
