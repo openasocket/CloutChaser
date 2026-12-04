@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/safety-Draft--Only%20Default%20%2B%20Crisis%20Breaker-10b981?style=flat-square&labelColor=0b0e1a&color=10b981" alt="Draft-Only Default and Crisis Breaker">
   <img src="https://img.shields.io/badge/memory-3--Tier%20Anti--Poisoning%20Memory-38bdf8?style=flat-square&labelColor=0b0e1a&color=38bdf8" alt="3-Tier Anti-Poisoning Memory">
   <img src="https://img.shields.io/badge/automation-Crew%20Spark%20%E2%9C%A6-f59e0b?style=flat-square&labelColor=0b0e1a&color=f59e0b" alt="Crew Spark Automation">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/version-v0.1.5%20%C2%B7%20AGPL--3.0-6366f1?style=flat-square&labelColor=0b0e1a&color=6366f1" alt="v0.1.5 AGPL-3.0-only"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/version-v0.1.6%20%C2%B7%20AGPL--3.0-6366f1?style=flat-square&labelColor=0b0e1a&color=6366f1" alt="v0.1.6 AGPL-3.0-only"></a>
 </p>
 
 <p align="center">
@@ -148,15 +148,17 @@ Automated sweeps, release-to-draft triggers, and cross-team launch syncs run via
 
 ---
 
-## 8-Harness Portability & Install
+## 9-Harness Portability & Install
 
-CloutChaser follows the uniform 8-harness Crew Persona Contract (`Claude Code`, `OpenAI Codex`, `GitHub Copilot CLI`, `Grok CLI`, `Antigravity CLI`, `Gemini CLI`, `Pi / Oh My Pi`, `OpenCode / Kilo Code`) with a hermetic, zero-shell-interpolation cross-platform installer (`scripts/install-all.js`):
+CloutChaser follows the uniform 9-harness Crew Persona Contract (`Claude Code`, `OpenAI Codex`, `GitHub Copilot CLI`, `Grok CLI`, `Antigravity CLI`, `Gemini CLI`, `Pi / Oh My Pi`, `OpenCode / Kilo Code`, `Cursor`) plus the unified **Crew Presence Registry** (`$CREW_CONFIG_DIR/registry/personas/cloutchaser.json` + `presence.jsonl`) and persisted standalone tooling policy (`$XDG_CONFIG_HOME/cloutchaser/config.json`; `$CREW_CONFIG_DIR/registry.json` is read-only for `executiveModel` inheritance), using a hermetic, zero-shell-interpolation cross-platform installer (`scripts/install-all.js`). See [`INSTALL.md`](INSTALL.md) for all CLI flags, install paths, and environment variables.
 
 ```bash
 # One-command auto-discovery installer & updater
 node scripts/install-all.js
 # Preview without changes:
 node scripts/install-all.js --dry-run
+# Target specific harness(es) (claude, codex, copilot, grok, antigravity, gemini, pi, opencode, cursor):
+node scripts/install-all.js --harness claude,cursor
 ```
 
 Direct per-harness installs:
@@ -182,6 +184,9 @@ agy plugin install https://github.com/openasocket/CloutChaser
 
 # Gemini CLI
 gemini extensions install https://github.com/openasocket/CloutChaser
+
+# Pi / Oh My Pi, OpenCode / Kilo Code, and Cursor
+node scripts/install-all.js --harness pi,opencode,cursor
 ```
 
 ---

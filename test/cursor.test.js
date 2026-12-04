@@ -110,11 +110,17 @@ test('hooks/cursor-adapter.js translates Cursor lifecycle events and fails close
   fs.rmSync(tmpCwd, { recursive: true, force: true });
 });
 
-test('Cursor sync installs plugin/skills/agents/rules, preserves sibling hooks in hooks.json, and detectCrewEnsemble detects Cursor peers', () => {
+test('Cursor sync installs plugin/agents/rules, prunes duplicate standalone skills by default, mirrors skills when mirrorSkills: true, preserves sibling hooks, and detectCrewEnsemble detects Cursor peers', () => {
   const tmpHome = makeTmpDir('cursor-sync-home-');
   const tmpCwd = makeTmpDir('cursor-sync-cwd-');
   const cursorDir = path.join(tmpHome, '.cursor');
   fs.mkdirSync(cursorDir, { recursive: true });
+  // Pre-seed a duplicate standalone cloutchaser skill and an unrelated user skill
+  fs.mkdirSync(path.join(cursorDir, 'skills', 'cloutchaser'), { recursive: true });
+  fs.writeFileSync(path.join(cursorDir, 'skills', 'cloutchaser', 'SKILL.md'), '# stale duplicate\n');
+  fs.mkdirSync(path.join(cursorDir, 'skills', 'custom-user-skill'), { recursive: true });
+  fs.writeFileSync(path.join(cursorDir, 'skills', 'custom-user-skill', 'SKILL.md'), '# user skill\n');
+
   fs.writeFileSync(
     path.join(cursorDir, 'hooks.json'),
     JSON.stringify({
@@ -138,19 +144,37 @@ test('Cursor sync installs plugin/skills/agents/rules, preserves sibling hooks i
   delete env.CREW_SOLO_PERSONA;
 
   // Dry run leaves disk untouched
-  const dry = syncCursorHarness({ rootDir: ROOT, pluginId: 'cloutchaser', version: '0.1.1', env, home: tmpHome, dryRun: true });
+  const dry = syncCursorHarness({ rootDir: ROOT, pluginId: 'cloutchaser', version: '0.1.6', env, home: tmpHome, dryRun: true });
   assert.strictEqual(dry.detected, true);
   assert.strictEqual(dry.status, 'would-sync');
   assert.strictEqual(fs.existsSync(path.join(cursorDir, 'plugins', 'cloutchaser')), false);
+  assert.strictEqual(fs.existsSync(path.join(cursorDir, 'skills', 'cloutchaser', 'SKILL.md')), true);
 
-  // Live sync writes plugin, rule, skills, agents, and merges hooks.json without clobbering user hooks
-  const live = syncCursorHarness({ rootDir: ROOT, pluginId: 'cloutchaser', version: '0.1.1', env, home: tmpHome, dryRun: false });
+  // Default live sync (mirrorSkills: false) writes plugin (including lib/), rule, agents, merges hooks.json,
+  // prunes duplicate standalone cloutchaser skills, and preserves unrelated user skills
+  const live = syncCursorHarness({ rootDir: ROOT, pluginId: 'cloutchaser', version: '0.1.6', env, home: tmpHome, dryRun: false });
   assert.strictEqual(live.detected, true);
   assert.strictEqual(live.status, 'synced');
   assert.strictEqual(fs.existsSync(path.join(cursorDir, 'plugins', 'cloutchaser', '.cursor-plugin', 'plugin.json')), true);
+  assert.strictEqual(fs.existsSync(path.join(cursorDir, 'plugins', 'cloutchaser', 'lib', 'fs-safe.js')), true);
   assert.strictEqual(fs.existsSync(path.join(cursorDir, 'rules', 'cloutchaser.mdc')), true);
-  assert.strictEqual(fs.existsSync(path.join(cursorDir, 'skills', 'cloutchaser', 'SKILL.md')), true);
   assert.strictEqual(fs.existsSync(path.join(cursorDir, 'agents', 'cloutchaser.md')), true);
+  assert.strictEqual(fs.existsSync(path.join(cursorDir, 'skills', 'cloutchaser')), false, 'default sync must prune duplicate standalone skills');
+  assert.ok(live.pruned.includes('cloutchaser'));
+  assert.strictEqual(fs.existsSync(path.join(cursorDir, 'skills', 'custom-user-skill', 'SKILL.md')), true, 'unrelated user skills must be preserved');
+
+  // Explicit mirrorSkills: true mirrors ~/.cursor/skills/cloutchaser/SKILL.md
+  const mirrored = syncCursorHarness({
+    rootDir: ROOT,
+    pluginId: 'cloutchaser',
+    version: '0.1.6',
+    env,
+    home: tmpHome,
+    dryRun: false,
+    mirrorSkills: true,
+  });
+  assert.strictEqual(mirrored.status, 'synced');
+  assert.strictEqual(fs.existsSync(path.join(cursorDir, 'skills', 'cloutchaser', 'SKILL.md')), true);
 
   const hooksAfter = JSON.parse(fs.readFileSync(path.join(cursorDir, 'hooks.json'), 'utf8'));
   assert.strictEqual(hooksAfter.hooks.sessionStart.length, 2);

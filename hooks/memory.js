@@ -13,7 +13,14 @@
 
 const fs = require('fs');
 const path = require('path');
-const { createHash } = require('crypto');
+const { createHash, randomBytes } = require('crypto');
+const {
+  isPlainObject,
+  assertNoAncestorSymlinks,
+  readRegularFileBounded,
+  writeAtomicNoFollow,
+  appendFileNoFollow,
+} = require('../lib/fs-safe');
 const { crewConfigDir, estimateTokens } = require('./lib');
 const {
   MAX_JSONL_BYTES,
@@ -47,6 +54,8 @@ const UNTRUSTED_BOUNDARY_TAG_RE = /<\/?untrusted_(?:external_human|event|cross_e
 
 const DEFAULT_INJECTION_TOKENS = 1800;
 const MAX_INJECTION_TOKENS = 2500;
+const MAX_MEMORY_JSONL_BYTES = 4 * 1024 * 1024;
+const MAX_MEMORY_DOC_BYTES = 512 * 1024;
 
 function validateSlugOrThrow(value, fieldName) {
   const s = String(value || '').trim();
@@ -185,7 +194,7 @@ function defaultIdForBucket(bucket) {
             : bucket === 'causal-graph' ? 'CAUS'
               : 'GRPO';
   const rand = createHash('sha256')
-    .update(`${prefix}:${Date.now()}:${Math.random()}`)
+    .update(`${prefix}:${Date.now()}:${randomBytes(6).toString('hex')}`)
     .digest('hex')
     .slice(0, 8)
     .toUpperCase();
@@ -321,16 +330,16 @@ function serializeBoundedJsonlLine(record) {
 }
 
 function readJsonlRecords(filePath, filterCommercialOnly = false) {
-  if (!filePath || !fs.existsSync(filePath)) return [];
+  if (!filePath) return [];
   const records = [];
   try {
-    const raw = fs.readFileSync(filePath, 'utf8');
+    const raw = readRegularFileBounded(filePath, MAX_MEMORY_JSONL_BYTES, 'memory JSONL');
     for (const line of raw.split('\n')) {
       const t = line.trim();
       if (!t.startsWith('{')) continue;
       try {
         const parsed = JSON.parse(t);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+        if (!isPlainObject(parsed)) continue;
         if (filterCommercialOnly) {
           const cls = String(parsed.classification || 'commercial').toLowerCase();
           const sc = String(parsed.scope || 'commercial').toLowerCase();
@@ -339,11 +348,12 @@ function readJsonlRecords(filePath, filterCommercialOnly = false) {
         records.push(parsed);
       } catch { /* skip malformed line */ }
     }
-  } catch { /* ignore unreadable file */ }
+  } catch { /* ignore unreadable, missing, or unsafe file */ }
   return records;
 }
 
 function writeJsonlRecordsAtomic(filePath, records) {
+  assertNoAncestorSymlinks(filePath, 'memory JSONL');
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   const lines = [];
   for (const rec of records) {
@@ -353,9 +363,24 @@ function writeJsonlRecordsAtomic(filePath, records) {
     }
     lines.push(ser.line);
   }
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, lines.join(''), { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmp, filePath);
+  writeAtomicNoFollow(filePath, lines.join(''), 'memory JSONL', 0o600);
+}
+
+function unlinkRegularFileNoFollow(filePath, label = 'memory file') {
+  assertNoAncestorSymlinks(filePath, label);
+  let st;
+  try {
+    st = fs.lstatSync(filePath);
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return false;
+    throw err;
+  }
+  if (st.isSymbolicLink()) {
+    throw new Error(`Refusing symlink at ${label}: ${filePath}`);
+  }
+  if (!st.isFile()) return false;
+  fs.unlinkSync(filePath);
+  return true;
 }
 
 // Learned skills are stored as human-editable Markdown files with YAML frontmatter under learned-skills/<slug>.md.
@@ -435,21 +460,25 @@ function parseLearnedSkillMarkdown(raw, filePath) {
 }
 
 function readLearnedSkills(dirPath, filterCommercialOnly = false) {
-  if (!dirPath || !fs.existsSync(dirPath)) return [];
+  if (!dirPath) return [];
   const items = [];
   try {
+    assertNoAncestorSymlinks(dirPath, 'learned-skills directory');
+    const dirStat = fs.lstatSync(dirPath);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) return [];
     const files = fs.readdirSync(dirPath).filter((f) => f.endsWith('.md')).sort();
     for (const f of files) {
       const fp = path.join(dirPath, f);
       try {
-        const rec = parseLearnedSkillMarkdown(fs.readFileSync(fp, 'utf8'), fp);
+        const raw = readRegularFileBounded(fp, MAX_MEMORY_DOC_BYTES, 'learned-skill markdown');
+        const rec = parseLearnedSkillMarkdown(raw, fp);
         if (filterCommercialOnly) {
           const cls = String(rec.classification || 'commercial').toLowerCase();
           const sc = String(rec.scope || 'commercial').toLowerCase();
           if (REGULATED_CLASSIFICATIONS.has(cls) || sc.startsWith('enclave:')) continue;
         }
         items.push(rec);
-      } catch { /* skip malformed skill file */ }
+      } catch { /* skip malformed or unsafe skill file */ }
     }
   } catch { /* ignore */ }
   return items;
@@ -582,15 +611,13 @@ function writeMemoryEntry(bucketRaw, entry = {}, writeContext = {}) {
 
   // 4. Persist into canonical Tier 1 bucket
   if (bucket === 'learned-skills') {
+    const targetFile = path.join(paths.learnedSkillsDir, `${record.slug}.md`);
+    assertNoAncestorSymlinks(targetFile, 'learned-skill markdown');
     fs.mkdirSync(paths.learnedSkillsDir, { recursive: true, mode: 0o700 });
-    const existing = readLearnedSkills(paths.learnedSkillsDir, !paths.isRegulated);
     const mdSer = serializeLearnedSkillMarkdown(record, entry.content || entry.body || record.summary);
     if (!mdSer.ok) return { ok: false, blocked: true, reason: mdSer.reason };
 
-    const targetFile = path.join(paths.learnedSkillsDir, `${record.slug}.md`);
-    const tmp = `${targetFile}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, mdSer.markdown, { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmp, targetFile);
+    writeAtomicNoFollow(targetFile, mdSer.markdown, 'learned-skill markdown', 0o600);
 
     // Enforce <= 16 learned-skills cap strictly (pinned immune when unpinned exist)
     const after = readLearnedSkills(paths.learnedSkillsDir, !paths.isRegulated);
@@ -599,7 +626,7 @@ function writeMemoryEntry(bucketRaw, entry = {}, writeContext = {}) {
       const keepSlugs = new Set(keep.map((k) => k.slug));
       for (const item of after) {
         if (!keepSlugs.has(item.slug) && item.filePath) {
-          try { fs.unlinkSync(item.filePath); } catch { /* ignore */ }
+          unlinkRegularFileNoFollow(item.filePath, 'learned-skill markdown');
         }
       }
     }
@@ -656,17 +683,16 @@ function writeMemoryEntry(bucketRaw, entry = {}, writeContext = {}) {
 function readTeamMemory(options = {}) {
   const paths = resolveMemoryPaths(options);
   let canonTruth = null;
-  if (fs.existsSync(paths.canonTruthFile)) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(paths.canonTruthFile, 'utf8'));
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const cls = String(parsed.classification || 'commercial').toLowerCase();
-        if (paths.isRegulated || !REGULATED_CLASSIFICATIONS.has(cls)) {
-          canonTruth = parsed;
-        }
+  try {
+    const raw = readRegularFileBounded(paths.canonTruthFile, MAX_MEMORY_DOC_BYTES, 'team canon-truth.json');
+    const parsed = JSON.parse(raw);
+    if (isPlainObject(parsed)) {
+      const cls = String(parsed.classification || 'commercial').toLowerCase();
+      if (paths.isRegulated || !REGULATED_CLASSIFICATIONS.has(cls)) {
+        canonTruth = parsed;
       }
-    } catch { /* ignore malformed canon truth */ }
-  }
+    }
+  } catch { /* ignore missing, unsafe, or malformed canon truth */ }
   const causalGraph = readJsonlRecords(paths.causalGraphFile, !paths.isRegulated);
   return {
     scope: paths.scope,
@@ -697,10 +723,9 @@ function writeTeamCanonTruth(canonObj = {}, options = {}) {
   const sensitiveErr = checkSensitiveOrRegulated(payload);
   if (sensitiveErr) return { ok: false, blocked: true, reason: sensitiveErr };
 
+  assertNoAncestorSymlinks(paths.canonTruthFile, 'team canon-truth.json');
   fs.mkdirSync(path.dirname(paths.canonTruthFile), { recursive: true, mode: 0o700 });
-  const tmp = `${paths.canonTruthFile}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, payload, { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmp, paths.canonTruthFile);
+  writeAtomicNoFollow(paths.canonTruthFile, payload, 'team canon-truth.json', 0o600);
   return { ok: true, path: paths.canonTruthFile, canonTruth: clean };
 }
 
@@ -714,8 +739,9 @@ function appendCausalGraph(entry = {}, options = {}) {
   const ser = serializeBoundedJsonlLine(record);
   if (!ser.ok) return { ok: false, blocked: true, reason: ser.reason };
 
+  assertNoAncestorSymlinks(paths.causalGraphFile, 'causal-graph.jsonl');
   fs.mkdirSync(path.dirname(paths.causalGraphFile), { recursive: true, mode: 0o700 });
-  fs.appendFileSync(paths.causalGraphFile, ser.line, { encoding: 'utf8', mode: 0o600 });
+  appendFileNoFollow(paths.causalGraphFile, ser.line, 'causal-graph.jsonl', 0o600);
   return { ok: true, record: ser.record, path: paths.causalGraphFile, scope: paths.scope };
 }
 
@@ -944,9 +970,7 @@ function scoreMemoryPassive(options = {}) {
       };
       const mdSer = serializeLearnedSkillMarkdown(updated, found.content);
       if (mdSer.ok) {
-        const tmp = `${found.filePath}.${process.pid}.${Date.now()}.tmp`;
-        fs.writeFileSync(tmp, mdSer.markdown, { encoding: 'utf8', mode: 0o600 });
-        fs.renameSync(tmp, found.filePath);
+        writeAtomicNoFollow(found.filePath, mdSer.markdown, 'learned-skill markdown', 0o600);
       }
     }
   }
@@ -973,8 +997,9 @@ function scoreMemoryPassive(options = {}) {
   const ser = serializeBoundedJsonlLine(signalRecord);
   if (!ser.ok) return { ok: false, blocked: true, reason: ser.reason };
 
+  assertNoAncestorSymlinks(paths.grpoSignalsFile, 'grpo-signals.jsonl');
   fs.mkdirSync(path.dirname(paths.grpoSignalsFile), { recursive: true, mode: 0o700 });
-  fs.appendFileSync(paths.grpoSignalsFile, ser.line, { encoding: 'utf8', mode: 0o600 });
+  appendFileNoFollow(paths.grpoSignalsFile, ser.line, 'grpo-signals.jsonl', 0o600);
 
   return {
     ok: true,
@@ -1054,9 +1079,7 @@ function pinMemory(id, options = {}) {
     const updated = { ...found, pinned: pinnedValue, lastConfirmedIso: nowIso };
     const mdSer = serializeLearnedSkillMarkdown(updated, found.content);
     if (!mdSer.ok) return { ok: false, reason: mdSer.reason };
-    const tmp = `${found.filePath}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, mdSer.markdown, { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmp, found.filePath);
+    writeAtomicNoFollow(found.filePath, mdSer.markdown, 'learned-skill markdown', 0o600);
     return { ok: true, id: found.id, bucket: 'learned-skills', pinned: pinnedValue, record: updated };
   }
 
@@ -1124,9 +1147,7 @@ function editMemory(id, updates, options = {}) {
     );
     const mdSer = serializeLearnedSkillMarkdown(merged, patch.content !== undefined ? patch.content : found.content);
     if (!mdSer.ok) return { ok: false, reason: mdSer.reason };
-    const tmp = `${found.filePath}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, mdSer.markdown, { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmp, found.filePath);
+    writeAtomicNoFollow(found.filePath, mdSer.markdown, 'learned-skill markdown', 0o600);
     return { ok: true, id: found.id, bucket: 'learned-skills', record: merged };
   }
 
@@ -1155,7 +1176,7 @@ function forgetMemory(id, options = {}) {
   const skills = readLearnedSkills(paths.learnedSkillsDir, !paths.isRegulated);
   const found = skills.find((s) => s.id === targetId || s.slug === targetId);
   if (found && found.filePath) {
-    try { fs.unlinkSync(found.filePath); } catch { /* ignore */ }
+    unlinkRegularFileNoFollow(found.filePath, 'learned-skill markdown');
     return { ok: true, id: found.id, bucket: 'learned-skills', removed: true };
   }
 
@@ -1169,17 +1190,30 @@ function resetMemory(bucketRaw = null, options = {}) {
 
   const clearedBuckets = [];
   const wipeFile = (fp, name) => {
-    if (fs.existsSync(fp)) {
-      fs.unlinkSync(fp);
-    }
+    unlinkRegularFileNoFollow(fp, `memory ${name}`);
     clearedBuckets.push(name);
   };
   const wipeSkillsDir = () => {
-    if (fs.existsSync(paths.learnedSkillsDir)) {
-      for (const f of fs.readdirSync(paths.learnedSkillsDir)) {
-        if (f.endsWith('.md')) {
-          try { fs.unlinkSync(path.join(paths.learnedSkillsDir, f)); } catch { /* ignore */ }
-        }
+    assertNoAncestorSymlinks(paths.learnedSkillsDir, 'learned-skills directory');
+    let dirStat;
+    try {
+      dirStat = fs.lstatSync(paths.learnedSkillsDir);
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        clearedBuckets.push('learned-skills');
+        return;
+      }
+      throw err;
+    }
+    if (dirStat.isSymbolicLink()) {
+      throw new Error(`Refusing symlink at learned-skills directory: ${paths.learnedSkillsDir}`);
+    }
+    if (!dirStat.isDirectory()) {
+      throw new Error(`Invalid learned-skills directory: expected directory (${paths.learnedSkillsDir})`);
+    }
+    for (const f of fs.readdirSync(paths.learnedSkillsDir)) {
+      if (f.endsWith('.md')) {
+        unlinkRegularFileNoFollow(path.join(paths.learnedSkillsDir, f), 'learned-skill markdown');
       }
     }
     clearedBuckets.push('learned-skills');

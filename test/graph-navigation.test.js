@@ -111,8 +111,11 @@ describe('Configurable SlopTimize & Graph Navigation Tooling Contract', () => {
     assert.deepEqual(installer.parseCliArgs([]), {
       dryRun: false,
       json: false,
+      pull: false,
       noPull: false,
+      mirrorSkills: false,
       help: false,
+      harnesses: undefined,
       sloptimizeMode: undefined,
       graphNavigationMode: undefined,
       antigravityMode: undefined,
@@ -537,7 +540,10 @@ describe('Configurable SlopTimize & Graph Navigation Tooling Contract', () => {
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#'));
 
-    assert.ok(lines.includes('/rustygraphify-out/'), '.gitignore must explicitly ignore /rustygraphify-out/');
+    assert.ok(
+      lines.includes('/rustygraphify-out/') || lines.includes('rustygraphify-out/'),
+      '.gitignore must explicitly ignore rustygraphify-out/'
+    );
     assert.ok(lines.includes('.sloptimize/'), '.gitignore must continue ignoring .sloptimize/');
 
     const tmpRepo = path.join(sb.root, 'gitignore-repo');

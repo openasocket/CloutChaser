@@ -1,8 +1,9 @@
 .DS_Store
 .maestro/*
 !.maestro/playbooks/
+.crew/flashmob/
 .sloptimize/
-/rustygraphify-out/
 node_modules/
 *.tmp
 .cloutchaser-memory/
+rustygraphify-out/

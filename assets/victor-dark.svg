@@ -28,5 +28,5 @@
     <path d="M12 1 C13.5 8.5 15.5 10.5 21.5 12 C15.5 13.5 13.5 15.5 12 23 C10.5 15.5 8.5 13.5 2.5 12 C8.5 10.5 10.5 8.5 12 1 Z" fill="#A78BFA" />
   </g>
   <rect x="112" y="420" width="288" height="40" rx="20" fill="#8B5CF6" />
-  <text x="256" y="445" text-anchor="middle" fill="#FAF8F5" font-family="Inter, 'SF Pro Text', -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="2">VIRAL VIC · VICTOR</text>
+  <text x="256" y="445" text-anchor="middle" fill="#FAF8F5" font-family="Inter, 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" letter-spacing="2">VIRAL VIC · VICTOR</text>
 </svg>

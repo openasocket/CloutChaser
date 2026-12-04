@@ -25,6 +25,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { isPlainObject, readRegularFileBounded } = require('../lib/fs-safe');
 
 const SUPPORTED_ENSEMBLE_HARNESSES = [
   'claude',
@@ -168,6 +169,7 @@ const CREW_STORE_FILES = {
 
 const PERSONA_ID_RE = /^[a-z][a-z0-9-]{1,47}$/;
 const MAX_DESCRIPTOR_BYTES = 32768;
+const MAX_CLAUDE_SETTINGS_BYTES = 1024 * 1024;
 const MIN_EXTERNAL_PRIORITY = 200;
 const RESERVED_PERSONA_IDS = new Set(['crew', 'ai-audit', 'git', 'env', 'maestro']);
 
@@ -419,51 +421,17 @@ function validatePersonaDescriptor(parsed, rawText = '', options = {}) {
 }
 
 function readDescriptorFileSafe(filePath) {
-  let lstat;
   try {
-    lstat = fs.lstatSync(filePath);
-  } catch (err) {
-    return { ok: false, reason: `unreadable file: ${err.code || 'error'}` };
-  }
-  if (lstat.isSymbolicLink()) {
-    return { ok: false, reason: 'symlink rejected' };
-  }
-  if (!lstat.isFile()) {
-    return { ok: false, reason: 'non-regular file rejected' };
-  }
-  if (lstat.size > MAX_DESCRIPTOR_BYTES) {
-    return { ok: false, reason: `file size ${lstat.size} exceeds ${MAX_DESCRIPTOR_BYTES} bytes` };
-  }
-
-  const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
-  let fd;
-  try {
-    fd = fs.openSync(filePath, openFlags);
-    const fstat = fs.fstatSync(fd);
-    if (!fstat.isFile()) {
-      return { ok: false, reason: 'non-regular file rejected (fstat)' };
-    }
-    if (fstat.size > MAX_DESCRIPTOR_BYTES) {
-      return { ok: false, reason: `file size ${fstat.size} exceeds ${MAX_DESCRIPTOR_BYTES} bytes` };
-    }
-    const buf = fs.readFileSync(fd);
-    if (buf.length > MAX_DESCRIPTOR_BYTES) {
-      return { ok: false, reason: `read length ${buf.length} exceeds ${MAX_DESCRIPTOR_BYTES} bytes` };
-    }
-    return { ok: true, rawText: buf.toString('utf8') };
+    const rawText = readRegularFileBounded(filePath, MAX_DESCRIPTOR_BYTES, 'persona descriptor');
+    return { ok: true, rawText };
   } catch (err) {
     if (err && (err.code === 'ELOOP' || err.code === 'EMLINK')) {
       return { ok: false, reason: 'symlink rejected (O_NOFOLLOW)' };
     }
-    return { ok: false, reason: `open/read error: ${err && err.code ? err.code : 'unknown'}` };
-  } finally {
-    if (fd !== undefined) {
-      try {
-        fs.closeSync(fd);
-      } catch {
-        // ignore close failure
-      }
-    }
+    return {
+      ok: false,
+      reason: (err && err.message) || `open/read error: ${err && err.code ? err.code : 'unknown'}`,
+    };
   }
 }
 
@@ -661,14 +629,13 @@ function detectCrewEnsemble(selfId, cwd = process.cwd(), env = process.env) {
   let claudeEnabled = null;
   if (shouldScan('claude')) {
     const claudeSettingsPath = path.join(claudeRoot, 'settings.json');
-    if (fs.existsSync(claudeSettingsPath)) {
-      try {
-        const s = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf8'));
-        if (s && s.enabledPlugins && typeof s.enabledPlugins === 'object') {
-          claudeEnabled = s.enabledPlugins;
-        }
-      } catch { /* ignore malformed settings */ }
-    }
+    try {
+      const raw = readRegularFileBounded(claudeSettingsPath, MAX_CLAUDE_SETTINGS_BYTES, 'Claude settings.json');
+      const s = JSON.parse(raw);
+      if (isPlainObject(s) && isPlainObject(s.enabledPlugins)) {
+        claudeEnabled = s.enabledPlugins;
+      }
+    } catch { /* ignore missing, unsafe, or malformed settings */ }
   }
 
   let grokEntries = null;

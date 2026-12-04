@@ -106,6 +106,12 @@ describe('Canon §4.5 Dynamic Self-Describing Persona Manifest & Drop-In Presenc
     assert.equal(manifest.memoryNamespace, 'memory/agents/cloutchaser');
     assert.equal(manifest.enclaveAware, true);
     assert.equal(manifest.installerScript, 'scripts/install-all.js');
+    assert.deepEqual(manifest.installerTargets, {
+      schemaVersion: 1,
+      flag: '--harness',
+      format: 'csv',
+      harnesses: ['claude', 'codex', 'copilot', 'grok', 'antigravity', 'gemini', 'pi', 'opencode', 'cursor'],
+    });
 
     // Skills array must match actual skills/* directories
     const actualSkillDirs = fs
@@ -171,7 +177,15 @@ describe('Canon §4.5 Dynamic Self-Describing Persona Manifest & Drop-In Presenc
 
     const writtenDesc = JSON.parse(fs.readFileSync(descriptorPath, 'utf8'));
     const repoManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'crew-persona.json'), 'utf8'));
-    assert.deepEqual(writtenDesc, repoManifest);
+    assert.ok(repoManifest.installerTargets, 'repo crew-persona.json must keep installerTargets');
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(writtenDesc, 'installerTargets'),
+      false,
+      'drop-in registry descriptor must strip installerTargets for Rust deny_unknown_fields compatibility'
+    );
+    const expectedDropIn = { ...repoManifest };
+    delete expectedDropIn.installerTargets;
+    assert.deepEqual(writtenDesc, expectedDropIn);
 
     const rawPresence = fs.readFileSync(presencePath, 'utf8');
     assert.ok(!rawPresence.includes('\r'), 'presence.jsonl must be strictly LF-only');

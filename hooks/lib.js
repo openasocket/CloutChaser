@@ -7,12 +7,19 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createHash } = require('crypto');
+const {
+  isPlainObject,
+  assertNoAncestorSymlinks,
+  readRegularFileBounded,
+  writeAtomicNoFollow,
+} = require('../lib/fs-safe');
 const { detectCrewEnsemble, formatEnsembleRules } = require('./ensemble');
 
 const LEVELS = ['lite', 'full', 'paranoid'];
 const DEFAULT_LEVEL = 'full';
 const PERSONAS = ['victoria', 'victor'];
 const DEFAULT_PERSONA = 'victoria';
+const MAX_STATE_FILE_BYTES = 256 * 1024;
 
 function normalizeLevel(value) {
   const v = String(value || '').trim().toLowerCase();
@@ -61,10 +68,13 @@ function defaultLevel(env = process.env) {
   const fromEnv = normalizeLevel(env.CLOUTCHASER_LEVEL);
   if (fromEnv) return fromEnv;
   try {
-    const cfg = JSON.parse(
-      fs.readFileSync(path.join(configBase(env), 'cloutchaser', 'config.json'), 'utf8')
+    const raw = readRegularFileBounded(
+      path.join(configBase(env), 'cloutchaser', 'config.json'),
+      MAX_STATE_FILE_BYTES,
+      'cloutchaser config.json'
     );
-    return normalizeLevel(cfg.defaultLevel) || DEFAULT_LEVEL;
+    const cfg = JSON.parse(raw);
+    return isPlainObject(cfg) ? normalizeLevel(cfg.defaultLevel) || DEFAULT_LEVEL : DEFAULT_LEVEL;
   } catch {
     return DEFAULT_LEVEL;
   }
@@ -74,10 +84,13 @@ function defaultPersona(env = process.env) {
   const fromEnv = normalizePersona(env.CLOUTCHASER_PERSONA);
   if (fromEnv) return fromEnv;
   try {
-    const cfg = JSON.parse(
-      fs.readFileSync(path.join(configBase(env), 'cloutchaser', 'config.json'), 'utf8')
+    const raw = readRegularFileBounded(
+      path.join(configBase(env), 'cloutchaser', 'config.json'),
+      MAX_STATE_FILE_BYTES,
+      'cloutchaser config.json'
     );
-    return normalizePersona(cfg.persona) || DEFAULT_PERSONA;
+    const cfg = JSON.parse(raw);
+    return isPlainObject(cfg) ? normalizePersona(cfg.persona) || DEFAULT_PERSONA : DEFAULT_PERSONA;
   } catch {
     return DEFAULT_PERSONA;
   }
@@ -102,7 +115,7 @@ function readLevel(sessionId, env = process.env) {
   const file = statePath(sessionId, env);
   if (file) {
     try {
-      const v = normalizeLevel(fs.readFileSync(file, 'utf8'));
+      const v = normalizeLevel(readRegularFileBounded(file, MAX_STATE_FILE_BYTES, 'session level state'));
       if (v) return v;
     } catch { /* no session state yet */ }
   }
@@ -114,18 +127,16 @@ function writeLevel(sessionId, level, env = process.env) {
   if (!normalized) return null;
   const file = statePath(sessionId, env);
   if (file) {
+    assertNoAncestorSymlinks(file, 'session level state');
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, normalized, { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeAtomicNoFollow(file, normalized, 'session level state', 0o600);
   }
   try {
     const dir = stateDir(env);
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const active = path.join(dir, '.cloutchaser-active');
-    const tmp = `${active}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, normalized, { mode: 0o600 });
-    fs.renameSync(tmp, active);
+    assertNoAncestorSymlinks(active, 'active level state');
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeAtomicNoFollow(active, normalized, 'active level state', 0o600);
   } catch { /* best-effort */ }
   return normalized;
 }
@@ -138,16 +149,17 @@ function guardStatsPath(env = process.env) {
 function recordGuardBlock(sessionId, kind, cwd = process.cwd(), env = process.env) {
   try {
     const file = guardStatsPath(env);
+    assertNoAncestorSymlinks(file, 'guard stats');
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     let data = { total: 0, sessions: {}, projects: {}, byKind: {} };
     try {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const parsed = JSON.parse(readRegularFileBounded(file, MAX_STATE_FILE_BYTES, 'guard stats'));
+      if (isPlainObject(parsed)) {
         data = {
           total: Number(parsed.total) || 0,
-          sessions: parsed.sessions && typeof parsed.sessions === 'object' ? parsed.sessions : {},
-          projects: parsed.projects && typeof parsed.projects === 'object' ? parsed.projects : {},
-          byKind: parsed.byKind && typeof parsed.byKind === 'object' ? parsed.byKind : {},
+          sessions: isPlainObject(parsed.sessions) ? parsed.sessions : {},
+          projects: isPlainObject(parsed.projects) ? parsed.projects : {},
+          byKind: isPlainObject(parsed.byKind) ? parsed.byKind : {},
         };
       }
     } catch { /* fresh stats */ }
@@ -159,30 +171,28 @@ function recordGuardBlock(sessionId, kind, cwd = process.cwd(), env = process.en
     data.total += 1;
     data.sessions[sid] = (Number(data.sessions[sid]) || 0) + 1;
     data.byKind[k] = (Number(data.byKind[k]) || 0) + 1;
-    if (!data.projects[proj] || typeof data.projects[proj] !== 'object') {
+    if (!isPlainObject(data.projects[proj])) {
       data.projects[proj] = { blocks: 0, byKind: {} };
     }
     data.projects[proj].blocks = (Number(data.projects[proj].blocks) || 0) + 1;
-    if (!data.projects[proj].byKind || typeof data.projects[proj].byKind !== 'object') {
+    if (!isPlainObject(data.projects[proj].byKind)) {
       data.projects[proj].byKind = {};
     }
     data.projects[proj].byKind[k] = (Number(data.projects[proj].byKind[k]) || 0) + 1;
 
-    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeAtomicNoFollow(file, JSON.stringify(data), 'guard stats', 0o600);
   } catch { /* best-effort */ }
 }
 
 function readGuardStats(env = process.env) {
   try {
-    const parsed = JSON.parse(fs.readFileSync(guardStatsPath(env), 'utf8'));
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const parsed = JSON.parse(readRegularFileBounded(guardStatsPath(env), MAX_STATE_FILE_BYTES, 'guard stats'));
+    if (isPlainObject(parsed)) {
       return {
         total: Number(parsed.total) || 0,
-        sessions: parsed.sessions && typeof parsed.sessions === 'object' ? parsed.sessions : {},
-        projects: parsed.projects && typeof parsed.projects === 'object' ? parsed.projects : {},
-        byKind: parsed.byKind && typeof parsed.byKind === 'object' ? parsed.byKind : {},
+        sessions: isPlainObject(parsed.sessions) ? parsed.sessions : {},
+        projects: isPlainObject(parsed.projects) ? parsed.projects : {},
+        byKind: isPlainObject(parsed.byKind) ? parsed.byKind : {},
       };
     }
   } catch { /* fresh stats */ }
@@ -204,7 +214,8 @@ function readInput(timeoutMs = 1000) {
       if (done) return;
       done = true;
       try {
-        resolve(JSON.parse(raw.replace(/^\uFEFF/, '') || '{}'));
+        const parsed = JSON.parse(raw.replace(/^\uFEFF/, '') || '{}');
+        resolve(isPlainObject(parsed) ? parsed : {});
       } catch {
         resolve({});
       }
@@ -245,7 +256,8 @@ const SKILL = path.join(__dirname, '..', 'skills', 'cloutchaser', 'SKILL.md');
 function rules(level, persona = DEFAULT_PERSONA) {
   let body;
   try {
-    body = fs.readFileSync(SKILL, 'utf8').replace(/^---[\s\S]*?---\s*/, '');
+    body = readRegularFileBounded(SKILL, 512 * 1024, 'SKILL.md', path.resolve(__dirname, '..'))
+      .replace(/^---[\s\S]*?---\s*/, '');
   } catch {
     body =
       'Viral Vic (Victoria / Victor) — Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.';
