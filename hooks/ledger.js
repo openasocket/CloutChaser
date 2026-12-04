@@ -9,12 +9,20 @@ const fs = require('fs');
 const path = require('path');
 const { createHash } = require('crypto');
 const { execFileSync } = require('child_process');
+const {
+  isPlainObject,
+  assertNoAncestorSymlinks,
+  readRegularFileBounded,
+  writeAtomicNoFollow,
+  appendFileNoFollow,
+} = require('../lib/fs-safe');
 const { normalizePersona, personaLabel, configBase } = require('./lib');
 const { CREW_PIPELINE_ORDER, CREW_STORE_FILES, getMergedPersonaCatalog } = require('./ensemble');
 
 const CLOUTCHASER_FILE = '.cloutchaser.json';
 const RAINMAKER_INBOX_FILE = '.rainmaker-inbox.jsonl';
 const MAX_JSONL_BYTES = 4096;
+const MAX_LEDGER_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_CONTEXT_CHARS = 3200; // Hard <= 800 token ceiling (4 chars/tok)
 const DEFAULT_CONTEXT_CHARS = 2400;
 
@@ -680,12 +688,37 @@ function sharedLedgerFile(root = process.cwd()) {
 function setGitExclude(root, excluded) {
   try {
     const excludeFile = path.join(root, '.git', 'info', 'exclude');
-    if (!fs.existsSync(path.dirname(excludeFile))) return;
+    const excludeDir = path.dirname(excludeFile);
+    assertNoAncestorSymlinks(excludeDir, '.git/info');
+    let dirStat;
+    try {
+      dirStat = fs.lstatSync(excludeDir);
+    } catch {
+      return;
+    }
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) return;
+
     let current = '';
-    try { current = fs.readFileSync(excludeFile, 'utf8'); } catch { /* empty */ }
-    const lines = current.split('\n').filter((l) => l.trim() !== CLOUTCHASER_FILE);
+    let missing = false;
+    try {
+      current = readRegularFileBounded(excludeFile, MAX_LEDGER_FILE_BYTES, '.git/info/exclude');
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        missing = true;
+      } else {
+        return;
+      }
+    }
+    if (missing && !excluded) return;
+
+    const lines = current ? current.split('\n').filter((l) => l.trim() !== CLOUTCHASER_FILE) : [];
     if (excluded) lines.push(CLOUTCHASER_FILE);
-    fs.writeFileSync(excludeFile, lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n');
+    writeAtomicNoFollow(
+      excludeFile,
+      lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n',
+      '.git/info/exclude',
+      0o644
+    );
   } catch { /* best-effort */ }
 }
 
@@ -693,14 +726,18 @@ function readLedger(root = process.cwd(), env = process.env) {
   const localFile = localLedgerFile(root, env);
   const sharedFile = sharedLedgerFile(root);
   try {
-    if (fs.existsSync(localFile)) {
-      const localCfg = sanitizeLedger(JSON.parse(fs.readFileSync(localFile, 'utf8')));
+    const rawLocal = readRegularFileBounded(localFile, MAX_LEDGER_FILE_BYTES, 'local ledger');
+    const parsedLocal = JSON.parse(rawLocal);
+    if (isPlainObject(parsedLocal)) {
+      const localCfg = sanitizeLedger(parsedLocal);
       if (localCfg.shared === false) return localCfg;
     }
   } catch { /* fall through */ }
   try {
-    if (fs.existsSync(sharedFile)) {
-      return sanitizeLedger(JSON.parse(fs.readFileSync(sharedFile, 'utf8')));
+    const rawShared = readRegularFileBounded(sharedFile, MAX_LEDGER_FILE_BYTES, '.cloutchaser.json');
+    const parsedShared = JSON.parse(rawShared);
+    if (isPlainObject(parsedShared)) {
+      return sanitizeLedger(parsedShared);
     }
   } catch { /* fall through */ }
   return null;
@@ -708,7 +745,7 @@ function readLedger(root = process.cwd(), env = process.env) {
 
 function writeLedger(root = process.cwd(), patch = {}, env = process.env) {
   const existing = readLedger(root, env) || sanitizeLedger({});
-  const nextPatch = patch && typeof patch === 'object' ? patch : {};
+  const nextPatch = isPlainObject(patch) ? patch : {};
   const merged = sanitizeLedger({
     ...existing,
     ...nextPatch,
@@ -727,9 +764,13 @@ function writeLedger(root = process.cwd(), patch = {}, env = process.env) {
   const sharedFile = sharedLedgerFile(root);
 
   if (merged.shared === false) {
+    assertNoAncestorSymlinks(localFile, 'local ledger');
     fs.mkdirSync(path.dirname(localFile), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(localFile, JSON.stringify(merged, null, 2) + '\n', { mode: 0o600 });
-    try { if (fs.existsSync(sharedFile)) fs.unlinkSync(sharedFile); } catch { /* ignore */ }
+    writeAtomicNoFollow(localFile, JSON.stringify(merged, null, 2) + '\n', 'local ledger', 0o600);
+    try {
+      const st = fs.lstatSync(sharedFile);
+      if (!st.isSymbolicLink() && st.isFile()) fs.unlinkSync(sharedFile);
+    } catch { /* ignore */ }
     try {
       execFileSync('git', ['rm', '--cached', '-f', CLOUTCHASER_FILE], {
         cwd: root,
@@ -740,8 +781,11 @@ function writeLedger(root = process.cwd(), patch = {}, env = process.env) {
     setGitExclude(root, true);
   } else {
     setGitExclude(root, false);
-    fs.writeFileSync(sharedFile, JSON.stringify(merged, null, 2) + '\n');
-    try { if (fs.existsSync(localFile)) fs.unlinkSync(localFile); } catch { /* ignore */ }
+    writeAtomicNoFollow(sharedFile, JSON.stringify(merged, null, 2) + '\n', '.cloutchaser.json', 0o644);
+    try {
+      const st = fs.lstatSync(localFile);
+      if (!st.isSymbolicLink() && st.isFile()) fs.unlinkSync(localFile);
+    } catch { /* ignore */ }
   }
   return merged;
 }
@@ -947,16 +991,15 @@ function formatCrewSyncEnvelope(sync = {}) {
 // Reads all valid JSONL records from .rainmaker-inbox.jsonl.
 function readInbox(root = process.cwd()) {
   const fp = path.join(root, RAINMAKER_INBOX_FILE);
-  if (!fs.existsSync(fp)) return [];
   const items = [];
   try {
-    const raw = fs.readFileSync(fp, 'utf8');
+    const raw = readRegularFileBounded(fp, MAX_LEDGER_FILE_BYTES, '.rainmaker-inbox.jsonl');
     for (const line of raw.split('\n')) {
       const t = line.trim();
       if (!t.startsWith('{')) continue;
       try {
         const parsed = JSON.parse(t);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) items.push(parsed);
+        if (isPlainObject(parsed)) items.push(parsed);
       } catch { /* skip malformed line */ }
     }
   } catch { /* ignore */ }
@@ -996,7 +1039,7 @@ function appendRainmakerInbox(root = process.cwd(), proposal = {}) {
   }
 
   const fp = path.join(root, RAINMAKER_INBOX_FILE);
-  fs.appendFileSync(fp, line, 'utf8');
+  appendFileNoFollow(fp, line, '.rainmaker-inbox.jsonl', 0o644);
   return record;
 }
 
@@ -1221,13 +1264,12 @@ function readCrewPeerStores(root = process.cwd(), env = process.env) {
   }
   for (const [id, relFile] of Object.entries(peerFileMap)) {
     const fp = path.join(root, relFile);
-    if (!fs.existsSync(fp)) continue;
     try {
-      const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const parsed = JSON.parse(readRegularFileBounded(fp, MAX_LEDGER_FILE_BYTES, `peer store ${relFile}`));
+      if (isPlainObject(parsed)) {
         peers[id] = parsed;
       }
-    } catch { /* ignore malformed peer store */ }
+    } catch { /* ignore missing, unsafe, or malformed peer store */ }
   }
   const inboxItems = readInbox(root);
   const inboxPending = inboxItems.filter((i) => !i.status || i.status === 'pending' || i.status === 'proposed').length;
@@ -1255,46 +1297,47 @@ function readVibesAuditSummary(root = process.cwd()) {
   if (!summary.present) return summary;
 
   const annFile = path.join(auditDir, 'annotations.jsonl');
-  if (fs.existsSync(annFile)) {
-    try {
-      for (const line of fs.readFileSync(annFile, 'utf8').split('\n')) {
-        const t = line.trim();
-        if (!t.startsWith('{')) continue;
-        try {
-          const row = JSON.parse(t);
-          summary.annotationsCount += 1;
-          if (row.verified) summary.verifiedCount += 1;
-          summary.tokensTotal += Number(row.tokens_total) || 0;
-          summary.costUsd += Number(row.cost_usd) || 0;
-          const delta = Number(row.prism_risk_delta !== undefined ? row.prism_risk_delta : row.prismRiskDelta);
-          if (Number.isFinite(delta)) summary.prismRiskDelta += delta;
-        } catch { /* skip malformed row */ }
-      }
-    } catch { /* ignore unreadable file */ }
-  }
+  try {
+    const rawAnn = readRegularFileBounded(annFile, MAX_LEDGER_FILE_BYTES, '.ai-audit/annotations.jsonl');
+    for (const line of rawAnn.split('\n')) {
+      const t = line.trim();
+      if (!t.startsWith('{')) continue;
+      try {
+        const row = JSON.parse(t);
+        if (!isPlainObject(row)) continue;
+        summary.annotationsCount += 1;
+        if (row.verified) summary.verifiedCount += 1;
+        summary.tokensTotal += Number(row.tokens_total) || 0;
+        summary.costUsd += Number(row.cost_usd) || 0;
+        const delta = Number(row.prism_risk_delta !== undefined ? row.prism_risk_delta : row.prismRiskDelta);
+        if (Number.isFinite(delta)) summary.prismRiskDelta += delta;
+      } catch { /* skip malformed row */ }
+    }
+  } catch { /* ignore missing, unsafe, or unreadable file */ }
 
   const incDir = path.join(auditDir, 'incidents');
-  if (fs.existsSync(incDir)) {
-    try {
+  try {
+    assertNoAncestorSymlinks(incDir, '.ai-audit/incidents');
+    const incStat = fs.lstatSync(incDir);
+    if (!incStat.isSymbolicLink() && incStat.isDirectory()) {
       const entries = fs.readdirSync(incDir).filter((f) => !f.startsWith('.'));
       summary.incidentsCount = entries.length;
       for (const entry of entries) {
         const fp = path.join(incDir, entry);
         try {
-          const stat = fs.statSync(fp);
-          if (!stat.isFile()) continue;
-          const content = fs.readFileSync(fp, 'utf8');
+          const content = readRegularFileBounded(fp, MAX_LEDGER_FILE_BYTES, `.ai-audit/incidents/${entry}`);
           if (entry.endsWith('.json')) {
             const parsed = JSON.parse(content);
+            if (!isPlainObject(parsed)) continue;
             const st = String(parsed.status || 'open').toLowerCase();
             if (st !== 'resolved' && st !== 'closed') summary.openIncidentsCount += 1;
           } else if (!/status:\s*(?:resolved|closed)/i.test(content)) {
             summary.openIncidentsCount += 1;
           }
-        } catch { /* ignore unreadable incident */ }
+        } catch { /* ignore unreadable or unsafe incident */ }
       }
-    } catch { /* ignore unreadable dir */ }
-  }
+    }
+  } catch { /* ignore unreadable dir */ }
 
   summary.costUsd = +summary.costUsd.toFixed(4);
   summary.prismRiskDelta = +summary.prismRiskDelta.toFixed(4);
@@ -1311,9 +1354,8 @@ function readSparkConfigSummary(root = process.cwd()) {
 
   for (const c of candidates) {
     const fp = path.join(root, c.rel);
-    if (!fs.existsSync(fp)) continue;
     try {
-      const raw = fs.readFileSync(fp, 'utf8');
+      const raw = readRegularFileBounded(fp, MAX_LEDGER_FILE_BYTES, c.rel);
       const alwaysConfirmActions = [];
 
       const inlineMatch = /alwaysConfirmActions\s*:\s*\[([^\]]*)\]/i.exec(raw);

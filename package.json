@@ -1,6 +1,6 @@
 {
   "name": "cloutchaser",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.",
   "license": "MIT",
@@ -9,6 +9,34 @@
     "node": ">=18"
   },
   "pi": "./pi-extension/index.js",
+  "files": [
+    "AGENTS.md",
+    "CREW_PROTOCOL.md",
+    "INSTALL.md",
+    "LICENSE",
+    "README.md",
+    "crew-persona.json",
+    "gemini-extension.json",
+    "plugin.json",
+    ".claude-plugin/",
+    ".codex-plugin/",
+    ".crew/sparks.example.yaml",
+    ".cursor-plugin/",
+    ".github/copilot-instructions.md",
+    ".github/plugin/",
+    ".grok-plugin/",
+    ".opencode/",
+    "agents/",
+    "hooks/",
+    "lib/",
+    "pi-extension/",
+    "rules/",
+    "scripts/antigravity-mode.js",
+    "scripts/codex-config.js",
+    "scripts/cursor-sync.js",
+    "scripts/install-all.js",
+    "skills/"
+  ],
   "bin": {
     "cloutchaser-sync": "./scripts/install-all.js"
   },

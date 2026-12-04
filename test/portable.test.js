@@ -43,8 +43,8 @@ function cleanupTempHome(sb) {
   }
 }
 
-describe('8-Harness Manifest Parity & Shared Pitch', () => {
-  it('verifies all 8-harness manifests exist, parse cleanly, omit hooks/hooks.json, and follow schema rules', () => {
+describe('9-Harness Manifest Parity & Shared Pitch', () => {
+  it('verifies all 9-harness manifests exist, parse cleanly, omit hooks/hooks.json, and follow schema rules', () => {
     // hooks/hooks.json MUST be absent; hooks/claude-hooks.json MUST be present
     assert.equal(fs.existsSync(path.join(ROOT, 'hooks', 'hooks.json')), false, 'hooks/hooks.json must not exist');
     assert.equal(fs.existsSync(path.join(ROOT, 'hooks', 'claude-hooks.json')), true, 'hooks/claude-hooks.json must exist');
@@ -57,7 +57,7 @@ describe('8-Harness Manifest Parity & Shared Pitch', () => {
 
     const pkg = readJson('package.json');
     assert.equal(pkg.name, 'cloutchaser');
-    assert.equal(pkg.version, '0.1.5');
+    assert.equal(pkg.version, '0.1.6');
     assert.equal(pkg.pi, './pi-extension/index.js');
     assert.equal(pkg.scripts.test, 'node --test test/*.test.js');
 
@@ -121,7 +121,7 @@ describe('8-Harness Manifest Parity & Shared Pitch', () => {
     assert.ok(fs.existsSync(path.join(ROOT, '.opencode', 'plugins', 'cloutchaser.mjs')));
   });
 
-  it('enforces exact shared description pitch parity across all 9 manifest slots and README.md plus all harness install commands', () => {
+  it('enforces exact shared description pitch parity across all 12 manifest slots and README.md plus all harness install commands', () => {
     const manifestSlots = [
       ['package.json', readJson('package.json').description],
       ['plugin.json', readJson('plugin.json').description],
@@ -130,11 +130,14 @@ describe('8-Harness Manifest Parity & Shared Pitch', () => {
       ['.claude-plugin/marketplace.json (root)', readJson('.claude-plugin/marketplace.json').description],
       ['.claude-plugin/marketplace.json (plugins[0])', readJson('.claude-plugin/marketplace.json').plugins[0].description],
       ['.codex-plugin/plugin.json', readJson('.codex-plugin/plugin.json').description],
+      ['.cursor-plugin/plugin.json', readJson('.cursor-plugin/plugin.json').description],
+      ['.cursor-plugin/marketplace.json (metadata)', readJson('.cursor-plugin/marketplace.json').metadata.description],
+      ['.cursor-plugin/marketplace.json (plugins[0])', readJson('.cursor-plugin/marketplace.json').plugins[0].description],
       ['.github/plugin/plugin.json', readJson('.github/plugin/plugin.json').description],
       ['.grok-plugin/marketplace.json (plugins[0])', readJson('.grok-plugin/marketplace.json').plugins[0].description],
     ];
 
-    assert.equal(manifestSlots.length, 9);
+    assert.equal(manifestSlots.length, 12);
     for (const [slotName, desc] of manifestSlots) {
       assert.equal(desc, SHARED_PITCH, `Pitch mismatch in ${slotName}`);
     }
@@ -165,6 +168,7 @@ describe('Full Repository Layout & Vendored Visual Brand Assets', () => {
     const requiredFiles = [
       'AGENTS.md',
       'README.md',
+      'INSTALL.md',
       'SPEC.md',
       'CREW_PROTOCOL.md',
       'LICENSE',
@@ -178,10 +182,14 @@ describe('Full Repository Layout & Vendored Visual Brand Assets', () => {
       '.claude-plugin/plugin.json',
       '.claude-plugin/marketplace.json',
       '.codex-plugin/plugin.json',
+      '.cursor-plugin/plugin.json',
+      '.cursor-plugin/marketplace.json',
       '.github/plugin/plugin.json',
       '.github/copilot-instructions.md',
+      '.github/workflows/ci.yml',
       '.grok-plugin/marketplace.json',
       '.opencode/plugins/cloutchaser.mjs',
+      'lib/fs-safe.js',
       'pi-extension/package.json',
       'pi-extension/index.js',
       'agents/cloutchaser.md',
@@ -217,6 +225,24 @@ describe('Full Repository Layout & Vendored Visual Brand Assets', () => {
 
     // .cloutchaser.json must pass strict ledger gatekeeper check
     assert.equal(ledger.checkCloutchaserJson(readUtf8('.cloutchaser.json')), null);
+  });
+
+  it('enforces package.json "files" allowlist hygiene and least-privilege CI workflow permissions', () => {
+    const pkg = readJson('package.json');
+    assert.ok(Array.isArray(pkg.files) && pkg.files.length > 0, 'package.json "files" must be a non-empty array');
+
+    for (const requiredEntry of ['lib/', 'INSTALL.md', '.crew/sparks.example.yaml']) {
+      assert.ok(pkg.files.includes(requiredEntry), `package.json "files" must include ${requiredEntry}`);
+    }
+    for (const excludedEntry of ['test/', 'assets/', '.maestro/', '.crew/flashmob/', '.github/workflows/']) {
+      assert.ok(
+        !pkg.files.some((entry) => entry === excludedEntry || entry.startsWith(excludedEntry)),
+        `package.json "files" must exclude ${excludedEntry}`
+      );
+    }
+
+    const ciYaml = readUtf8('.github/workflows/ci.yml');
+    assert.match(ciYaml, /permissions:\s*\r?\n\s+contents:\s*read\b/, '.github/workflows/ci.yml must declare contents: read');
   });
 
   it('verifies all 36 vendored light/dark & Victoria/Victor brand assets have valid SVG, PNG, or ICO headers', () => {
@@ -337,6 +363,7 @@ describe('Core Ruleset Parity & Protocol / Documentation Hygiene', () => {
     const trackedFiles = [
       'AGENTS.md',
       'README.md',
+      'INSTALL.md',
       'SPEC.md',
       'CREW_PROTOCOL.md',
       'crew-persona.json',
@@ -348,6 +375,8 @@ describe('Core Ruleset Parity & Protocol / Documentation Hygiene', () => {
       '.claude-plugin/plugin.json',
       '.claude-plugin/marketplace.json',
       '.codex-plugin/plugin.json',
+      '.cursor-plugin/plugin.json',
+      '.cursor-plugin/marketplace.json',
       '.github/plugin/plugin.json',
       '.github/copilot-instructions.md',
       '.grok-plugin/marketplace.json',
@@ -399,7 +428,7 @@ describe('Hermetic scripts/install-all.js Security, TOML Merge & Cache Pruning',
 
     const report = installer.syncAllHarnesses({ dryRun: true, env: sb.env });
     assert.equal(report.dryRun, true);
-    assert.equal(report.version, '0.1.5');
+    assert.equal(report.version, '0.1.6');
     assert.equal(report.results.length, 9);
 
     const claudeRes = report.results.find((r) => r.harness === 'Claude Code');
@@ -601,18 +630,18 @@ describe('Hermetic scripts/install-all.js Security, TOML Merge & Cache Pruning',
 
     const report = installer.syncAllHarnesses({ dryRun: false, autoPull: false, env: sb.env });
     assert.equal(report.dryRun, false);
-    assert.equal(report.version, '0.1.5');
+    assert.equal(report.version, '0.1.6');
 
     // Superseded directories pruned, active version copied cleanly
     assert.equal(fs.existsSync(claudeOld), false);
     assert.equal(
-      fs.existsSync(path.join(sb.home, '.claude', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.5', 'AGENTS.md')),
+      fs.existsSync(path.join(sb.home, '.claude', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.6', 'AGENTS.md')),
       true
     );
     assert.equal(fs.existsSync(codexOld), false);
     assert.equal(fs.existsSync(codexTemp), false);
     assert.equal(
-      fs.existsSync(path.join(sb.home, '.codex', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.5', 'AGENTS.md')),
+      fs.existsSync(path.join(sb.home, '.codex', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.6', 'AGENTS.md')),
       true
     );
     const grokToml = fs.readFileSync(path.join(grokRoot, 'config.toml'), 'utf8');

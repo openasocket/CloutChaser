@@ -7,6 +7,13 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const {
+  isPlainObject,
+  assertNoAncestorSymlinks,
+  assertNotSymlinkIfExists,
+  readRegularFileBounded: readRegularFileBoundedSafe,
+  writeAtomicNoFollow,
+} = require('../lib/fs-safe');
 
 const VALID_TOOLING_MODES = new Set(['auto', 'enabled', 'disabled']);
 const SAFE_BIN_NAME_RE = /^[A-Za-z0-9._-]+$/;
@@ -70,28 +77,12 @@ function isStDisabledEnv(env = process.env) {
   return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'on';
 }
 
-function assertNotSymlinkIfExists(targetPath, label) {
-  try {
-    const st = fs.lstatSync(targetPath);
-    if (st.isSymbolicLink()) {
-      throw new Error(`Refusing to operate on symlinked ${label}: ${targetPath}`);
-    }
-  } catch (err) {
-    if (err && err.code === 'ENOENT') return;
-    throw err;
-  }
-}
-
-function readRegularFileBounded(filePath, maxBytes) {
+function readRegularFileBounded(filePath, maxBytes, label = 'tooling file') {
   if (typeof filePath !== 'string' || !filePath.trim() || CONTROL_CHAR_RE.test(filePath)) {
     return null;
   }
   try {
-    const st = fs.lstatSync(filePath);
-    if (st.isSymbolicLink() || !st.isFile() || st.size > maxBytes) {
-      return null;
-    }
-    return fs.readFileSync(filePath, 'utf8');
+    return readRegularFileBoundedSafe(filePath, maxBytes, label);
   } catch {
     return null;
   }
@@ -103,6 +94,7 @@ function resolveSafePromptPath(candidate) {
   if (!trimmed || CONTROL_CHAR_RE.test(trimmed)) return null;
   const resolved = path.resolve(trimmed);
   try {
+    assertNoAncestorSymlinks(resolved, 'tooling prompt');
     const st = fs.lstatSync(resolved);
     if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_PROMPT_BYTES) {
       return null;
@@ -114,11 +106,11 @@ function resolveSafePromptPath(candidate) {
 }
 
 function readPersistedToolingConfig(env = process.env) {
-  const raw = readRegularFileBounded(cloutchaserConfigPath(env), MAX_CONFIG_BYTES);
+  const raw = readRegularFileBounded(cloutchaserConfigPath(env), MAX_CONFIG_BYTES, 'cloutchaser config.json');
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
-    const tooling = parsed && typeof parsed === 'object' && parsed.tooling && typeof parsed.tooling === 'object'
+    const tooling = isPlainObject(parsed) && isPlainObject(parsed.tooling)
       ? parsed.tooling
       : null;
     if (!tooling) return null;
@@ -137,15 +129,15 @@ function readPersistedToolingConfig(env = process.env) {
 
 function readCrewRegistryTooling(env = process.env) {
   const registryFile = path.join(crewConfigDir(env), 'registry.json');
-  const raw = readRegularFileBounded(registryFile, MAX_REGISTRY_BYTES);
+  const raw = readRegularFileBounded(registryFile, MAX_REGISTRY_BYTES, 'Crew registry.json');
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
-    const exec = parsed && typeof parsed === 'object' && parsed.executiveModel && typeof parsed.executiveModel === 'object'
+    const exec = isPlainObject(parsed) && isPlainObject(parsed.executiveModel)
       ? parsed.executiveModel
       : null;
     if (!exec) return null;
-    const ti = exec.toolingIntegration && typeof exec.toolingIntegration === 'object'
+    const ti = isPlainObject(exec.toolingIntegration)
       ? exec.toolingIntegration
       : {};
     return {
@@ -246,21 +238,36 @@ function writePersistedToolingConfig(tooling, options = {}) {
     };
   }
 
-  assertNotSymlinkIfExists(configDir, 'cloutchaser config directory');
-  assertNotSymlinkIfExists(configPath, 'cloutchaser config.json');
+  assertNoAncestorSymlinks(configPath, 'cloutchaser config.json');
+  assertNotSymlinkIfExists(configDir, 'cloutchaser config directory', 'dir');
+  assertNotSymlinkIfExists(configPath, 'cloutchaser config.json', 'file');
   fs.mkdirSync(configDir, { recursive: true, mode: 0o700 });
 
   let existing = {};
-  const rawExisting = readRegularFileBounded(configPath, MAX_CONFIG_BYTES);
-  if (rawExisting) {
-    try {
-      const parsed = JSON.parse(rawExisting);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        existing = parsed;
-      }
-    } catch {
-      existing = {};
+  let configStat = null;
+  try {
+    configStat = fs.lstatSync(configPath);
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') throw err;
+  }
+  if (configStat) {
+    if (configStat.isSymbolicLink()) {
+      throw new Error(`Refusing symlink at cloutchaser config.json: ${configPath}`);
     }
+    if (!configStat.isFile()) {
+      throw new Error(`Invalid cloutchaser config.json: expected regular file (${configPath})`);
+    }
+    const rawExisting = readRegularFileBoundedSafe(configPath, MAX_CONFIG_BYTES, 'cloutchaser config.json');
+    let parsed;
+    try {
+      parsed = JSON.parse(rawExisting);
+    } catch (err) {
+      throw new Error(`Refusing to overwrite corrupt cloutchaser config.json (${configPath}): ${err.message}`);
+    }
+    if (!isPlainObject(parsed)) {
+      throw new Error(`Refusing to overwrite non-object cloutchaser config.json (${configPath})`);
+    }
+    existing = parsed;
   }
 
   const nextTooling = {
@@ -280,21 +287,7 @@ function writePersistedToolingConfig(tooling, options = {}) {
   };
 
   const payload = JSON.stringify(nextConfig, null, 2) + '\n';
-  const tmpPath = path.join(
-    configDir,
-    `.config.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2, 8)}.tmp`
-  );
-  try {
-    fs.writeFileSync(tmpPath, payload, { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmpPath, configPath);
-  } catch (err) {
-    try {
-      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
-    } catch {
-      // ignore cleanup failure
-    }
-    throw err;
-  }
+  writeAtomicNoFollow(configPath, payload, 'cloutchaser config.json', 0o600);
 
   return {
     configPath,
@@ -535,7 +528,7 @@ function wrapShellCommandForSloptimize(command, cwd = process.cwd(), env = proce
  * Emits empty string when default `auto` finds nothing active (zero bytes on unconfigured repos).
  */
 function formatToolingContext(runtime) {
-  if (!runtime || typeof runtime !== 'object') return '';
+  if (!isPlainObject(runtime)) return '';
   const notes = [];
   if (runtime.sloptimizeActive) {
     notes.push(`st active [${runtime.sloptimizeMode}] (lazy-load $CREW_SLOPTIMIZE_PROMPT if needed).`);

@@ -183,10 +183,22 @@ describe('Antigravity 1x Skills / 4x Agents Mode (--antigravity-mode)', () => {
     assert.equal(agySkillsRes.detected, true);
     assert.ok(agySkillsRes.action.includes('mode=skills'));
 
-    // Antigravity plugin moved agents/ -> agents.disabled/
+    // Antigravity plugin moved agents/ -> agents.disabled/ and stripped dangling "agents" manifest refs
     assert.equal(fs.existsSync(path.join(agyPluginDir, 'agents')), false);
     assert.equal(fs.existsSync(path.join(agyPluginDir, 'agents.disabled', 'cloutchaser.md')), true);
     assert.equal(fs.existsSync(path.join(agyPluginDir, 'agents.disabled', 'cloutchaser-reviewer.md')), true);
+    assert.equal(fs.existsSync(path.join(agyPluginDir, 'agents.disabled', '.manifest-agents.json')), true);
+
+    const agyRootManifestSkills = JSON.parse(fs.readFileSync(path.join(agyPluginDir, 'plugin.json'), 'utf8'));
+    const agyCursorManifestSkills = JSON.parse(
+      fs.readFileSync(path.join(agyPluginDir, '.cursor-plugin', 'plugin.json'), 'utf8')
+    );
+    const agyClaudeManifestSkills = JSON.parse(
+      fs.readFileSync(path.join(agyPluginDir, '.claude-plugin', 'plugin.json'), 'utf8')
+    );
+    assert.equal('agents' in agyRootManifestSkills, false);
+    assert.equal('agents' in agyCursorManifestSkills, false);
+    assert.equal('agents' in agyClaudeManifestSkills, false);
 
     // GEMINI.md has fenced 1x rule block while preserving existing user rules
     const mdAfterSkills = fs.readFileSync(geminiMd, 'utf8');
@@ -219,10 +231,22 @@ describe('Antigravity 1x Skills / 4x Agents Mode (--antigravity-mode)', () => {
     const agyAgentsRes = agentsReport.results.find((r) => r.harness === 'Antigravity CLI');
     assert.ok(agyAgentsRes.action.includes('mode=agents'));
 
-    // agents.disabled/ restored to agents/ and agents.disabled/ removed
+    // agents.disabled/ restored to agents/, .manifest-agents.json removed, and agents.disabled/ deleted
     assert.equal(fs.existsSync(path.join(agyPluginDir, 'agents.disabled')), false);
     assert.equal(fs.existsSync(path.join(agyPluginDir, 'agents', 'cloutchaser.md')), true);
     assert.equal(fs.existsSync(path.join(agyPluginDir, 'agents', 'cloutchaser-reviewer.md')), true);
+    assert.equal(fs.existsSync(path.join(agyPluginDir, 'agents', '.manifest-agents.json')), false);
+
+    const agyRootManifestAgents = JSON.parse(fs.readFileSync(path.join(agyPluginDir, 'plugin.json'), 'utf8'));
+    const agyCursorManifestAgents = JSON.parse(
+      fs.readFileSync(path.join(agyPluginDir, '.cursor-plugin', 'plugin.json'), 'utf8')
+    );
+    const agyClaudeManifestAgents = JSON.parse(
+      fs.readFileSync(path.join(agyPluginDir, '.claude-plugin', 'plugin.json'), 'utf8')
+    );
+    assert.equal(agyRootManifestAgents.agents, './agents');
+    assert.equal(agyCursorManifestAgents.agents, './agents');
+    assert.equal('agents' in agyClaudeManifestAgents, false);
 
     // Only the fenced block is removed from GEMINI.md; user content preserved cleanly
     const mdAfterAgents = fs.readFileSync(geminiMd, 'utf8');
@@ -231,7 +255,72 @@ describe('Antigravity 1x Skills / 4x Agents Mode (--antigravity-mode)', () => {
     assert.equal(mdAfterAgents, existingRules);
   });
 
-  it('rejects symlinks fail-closed on pluginDir, agents, agents.disabled, .gemini, and GEMINI.md', () => {
+  it('syncs and restores manifest "agents" fields idempotently across skills <-> agents modes without touching .claude-plugin/plugin.json', () => {
+    const pluginDir = path.join(sb.root, 'plugin-manifest-sync');
+    fs.mkdirSync(path.join(pluginDir, 'agents'), { recursive: true });
+    fs.mkdirSync(path.join(pluginDir, '.cursor-plugin'), { recursive: true });
+    fs.mkdirSync(path.join(pluginDir, '.claude-plugin'), { recursive: true });
+    fs.writeFileSync(path.join(pluginDir, 'agents', 'role.md'), '# Role\n', 'utf8');
+
+    const rootManifestPath = path.join(pluginDir, 'plugin.json');
+    const cursorManifestPath = path.join(pluginDir, '.cursor-plugin', 'plugin.json');
+    const claudeManifestPath = path.join(pluginDir, '.claude-plugin', 'plugin.json');
+    const claudeOriginal = JSON.stringify({ name: 'cloutchaser', hooks: ['./hooks/claude-hooks.json'] }, null, 2) + '\n';
+
+    fs.writeFileSync(rootManifestPath, JSON.stringify({ name: 'cloutchaser', skills: './skills', agents: './agents' }, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(cursorManifestPath, JSON.stringify({ name: 'cloutchaser', skills: './skills', agents: './agents' }, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(claudeManifestPath, claudeOriginal, 'utf8');
+
+    // 1. Switch to 'skills' mode
+    const res1 = agyMode.applyAntigravityPluginMode(pluginDir, 'skills');
+    assert.equal(res1.changed, true);
+    assert.equal(res1.activeAgentsDir, false);
+    assert.equal(res1.disabledAgentsDir, true);
+
+    assert.equal('agents' in JSON.parse(fs.readFileSync(rootManifestPath, 'utf8')), false);
+    assert.equal('agents' in JSON.parse(fs.readFileSync(cursorManifestPath, 'utf8')), false);
+    assert.equal(fs.readFileSync(claudeManifestPath, 'utf8'), claudeOriginal);
+
+    const statePath = path.join(pluginDir, 'agents.disabled', '.manifest-agents.json');
+    assert.deepEqual(JSON.parse(fs.readFileSync(statePath, 'utf8')), {
+      'plugin.json': './agents',
+      '.cursor-plugin/plugin.json': './agents',
+    });
+
+    // 2. Repeated 'skills' sync stays idempotent and preserves saved metadata
+    const res2 = agyMode.applyAntigravityPluginMode(pluginDir, 'skills');
+    assert.equal(res2.changed, false);
+    assert.equal(res2.activeAgentsDir, false);
+    assert.equal(res2.disabledAgentsDir, true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(statePath, 'utf8')), {
+      'plugin.json': './agents',
+      '.cursor-plugin/plugin.json': './agents',
+    });
+    assert.equal(fs.readFileSync(claudeManifestPath, 'utf8'), claudeOriginal);
+
+    // 3. Switch back to 'agents' mode
+    const res3 = agyMode.applyAntigravityPluginMode(pluginDir, 'agents');
+    assert.equal(res3.changed, true);
+    assert.equal(res3.activeAgentsDir, true);
+    assert.equal(res3.disabledAgentsDir, false);
+
+    assert.equal(JSON.parse(fs.readFileSync(rootManifestPath, 'utf8')).agents, './agents');
+    assert.equal(JSON.parse(fs.readFileSync(cursorManifestPath, 'utf8')).agents, './agents');
+    assert.equal(fs.existsSync(path.join(pluginDir, 'agents', '.manifest-agents.json')), false);
+    assert.equal('agents' in JSON.parse(fs.readFileSync(claudeManifestPath, 'utf8')), false);
+    assert.equal(fs.readFileSync(claudeManifestPath, 'utf8'), claudeOriginal);
+
+    // 4. Fallback restore on partially migrated plugin without .manifest-agents.json
+    fs.writeFileSync(rootManifestPath, JSON.stringify({ name: 'cloutchaser', skills: './skills' }, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(cursorManifestPath, JSON.stringify({ name: 'cloutchaser', skills: './skills' }, null, 2) + '\n', 'utf8');
+    const res4 = agyMode.applyAntigravityPluginMode(pluginDir, 'agents');
+    assert.equal(res4.changed, true);
+    assert.equal(JSON.parse(fs.readFileSync(rootManifestPath, 'utf8')).agents, './agents');
+    assert.equal(JSON.parse(fs.readFileSync(cursorManifestPath, 'utf8')).agents, './agents');
+    assert.equal('agents' in JSON.parse(fs.readFileSync(claudeManifestPath, 'utf8')), false);
+  });
+
+  it('rejects symlinks (root, nested, manifests, GEMINI.md), oversized GEMINI.md, and leaves zero .tmp files on failure', () => {
     const decoysDir = path.join(sb.root, 'decoys');
     fs.mkdirSync(decoysDir, { recursive: true });
     const decoyTargetDir = path.join(decoysDir, 'target-dir');
@@ -245,7 +334,7 @@ describe('Antigravity 1x Skills / 4x Agents Mode (--antigravity-mode)', () => {
     fs.symlinkSync(decoyTargetDir, path.join(pluginWithSymlinkAgents, 'agents'));
     assert.throws(
       () => agyMode.applyAntigravityPluginMode(pluginWithSymlinkAgents, 'skills'),
-      /Refusing to operate on symlinked/
+      /Refusing.*symlink/i
     );
 
     // 2. Symlinked agents.disabled directory
@@ -254,34 +343,93 @@ describe('Antigravity 1x Skills / 4x Agents Mode (--antigravity-mode)', () => {
     fs.symlinkSync(decoyTargetDir, path.join(pluginWithSymlinkDisabled, 'agents.disabled'));
     assert.throws(
       () => agyMode.applyAntigravityPluginMode(pluginWithSymlinkDisabled, 'agents'),
-      /Refusing to operate on symlinked/
+      /Refusing.*symlink/i
     );
 
-    // 3. Symlinked pluginDir
+    // 3. Nested symlink inside agents/
+    const pluginWithNestedSymAgents = path.join(sb.root, 'plugin-nested-sym-agents');
+    fs.mkdirSync(path.join(pluginWithNestedSymAgents, 'agents', 'sub'), { recursive: true });
+    fs.symlinkSync(decoyTargetFile, path.join(pluginWithNestedSymAgents, 'agents', 'sub', 'evil.md'));
+    assert.throws(
+      () => agyMode.applyAntigravityPluginMode(pluginWithNestedSymAgents, 'skills'),
+      /Refusing nested symlink/i
+    );
+    assert.equal(fs.existsSync(path.join(pluginWithNestedSymAgents, 'agents.disabled')), false);
+
+    // 4. Nested symlink inside agents.disabled/
+    const pluginWithNestedSymDisabled = path.join(sb.root, 'plugin-nested-sym-disabled');
+    fs.mkdirSync(path.join(pluginWithNestedSymDisabled, 'agents.disabled', 'sub'), { recursive: true });
+    fs.symlinkSync(decoyTargetFile, path.join(pluginWithNestedSymDisabled, 'agents.disabled', 'sub', 'evil.md'));
+    assert.throws(
+      () => agyMode.applyAntigravityPluginMode(pluginWithNestedSymDisabled, 'agents'),
+      /Refusing nested symlink/i
+    );
+    assert.equal(fs.existsSync(path.join(pluginWithNestedSymDisabled, 'agents')), false);
+
+    // 5. Symlinked plugin.json
+    const pluginWithSymManifest = path.join(sb.root, 'plugin-sym-manifest');
+    fs.mkdirSync(path.join(pluginWithSymManifest, 'agents'), { recursive: true });
+    fs.writeFileSync(path.join(pluginWithSymManifest, 'agents', 'role.md'), '# Role\n', 'utf8');
+    fs.symlinkSync(decoyTargetFile, path.join(pluginWithSymManifest, 'plugin.json'));
+    assert.throws(
+      () => agyMode.applyAntigravityPluginMode(pluginWithSymManifest, 'skills'),
+      /Refusing.*symlink/i
+    );
+    // Fail-closed before mutating agents/ and zero .tmp leftovers
+    assert.equal(fs.existsSync(path.join(pluginWithSymManifest, 'agents')), true);
+    assert.equal(fs.existsSync(path.join(pluginWithSymManifest, 'agents.disabled')), false);
+    assert.deepEqual(
+      fs.readdirSync(pluginWithSymManifest).filter((name) => name.endsWith('.tmp')),
+      []
+    );
+
+    // 6. Symlinked pluginDir
     const symlinkPluginDir = path.join(sb.root, 'plugin-sym-root');
     fs.symlinkSync(decoyTargetDir, symlinkPluginDir);
     assert.throws(
       () => agyMode.applyAntigravityPluginMode(symlinkPluginDir, 'skills'),
-      /Refusing to operate on symlinked/
+      /Refusing.*symlink/i
     );
 
-    // 4. Symlinked GEMINI.md
+    // 7. Symlinked GEMINI.md
     const homeSymMd = path.join(sb.root, 'home-sym-md');
     fs.mkdirSync(path.join(homeSymMd, '.gemini'), { recursive: true });
     fs.symlinkSync(decoyTargetFile, path.join(homeSymMd, '.gemini', 'GEMINI.md'));
     assert.throws(
       () => agyMode.syncAntigravityGlobalRule(homeSymMd, 'skills'),
-      /Refusing to operate on symlinked/
+      /Refusing.*symlink/i
     );
     assert.equal(fs.readFileSync(decoyTargetFile, 'utf8'), '# Decoy\n');
+    assert.deepEqual(
+      fs.readdirSync(path.join(homeSymMd, '.gemini')).filter((name) => name.endsWith('.tmp')),
+      []
+    );
 
-    // 5. Symlinked .gemini directory
+    // 8. Symlinked .gemini directory
     const homeSymGemini = path.join(sb.root, 'home-sym-gemini');
     fs.mkdirSync(homeSymGemini, { recursive: true });
     fs.symlinkSync(decoyTargetDir, path.join(homeSymGemini, '.gemini'));
     assert.throws(
       () => agyMode.syncAntigravityGlobalRule(homeSymGemini, 'skills'),
-      /Refusing to operate on symlinked/
+      /Refusing.*symlink/i
+    );
+
+    // 9. Oversized GEMINI.md (> 2 MiB) rejected fail-closed with zero .tmp files
+    const homeOversizedMd = path.join(sb.root, 'home-oversized-md');
+    const oversizedGeminiDir = path.join(homeOversizedMd, '.gemini');
+    fs.mkdirSync(oversizedGeminiDir, { recursive: true });
+    fs.writeFileSync(path.join(oversizedGeminiDir, 'GEMINI.md'), 'A'.repeat(2 * 1024 * 1024 + 1), 'utf8');
+    assert.throws(
+      () => agyMode.syncAntigravityGlobalRule(homeOversizedMd, 'skills'),
+      /exceeds .* byte limit/i
+    );
+    assert.throws(
+      () => agyMode.syncAntigravityGlobalRule(homeOversizedMd, 'agents'),
+      /exceeds .* byte limit/i
+    );
+    assert.deepEqual(
+      fs.readdirSync(oversizedGeminiDir).filter((name) => name.endsWith('.tmp')),
+      []
     );
   });
 });

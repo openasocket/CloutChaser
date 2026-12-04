@@ -3,7 +3,7 @@
  * CloutChaser (Viral Vic — Victoria <-> Victor) Multi-Theme Visual Brand Asset Generator
  * (`scripts/build-assets.mjs`)
  *
- * Pure zero-dependency Node.js generator using ONLY `node:fs`, `node:path`, and `node:zlib`.
+ * Pure zero-dependency Node.js generator using ONLY built-in Node modules and `lib/fs-safe.js`.
  * Deterministically emits 36 brand assets across both alter-egos (`victoria` default + `victor`)
  * and both themes of CloutChaser's Multi-Theme / Platform-Adaptive posture:
  *   - Daylight Studio Light (Studio Ivory `#FAF8F5`)
@@ -13,8 +13,16 @@
  */
 
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import zlib from 'node:zlib';
+
+const require = createRequire(import.meta.url);
+const {
+  assertNoAncestorSymlinks,
+  assertNotSymlinkIfExists,
+  writeAtomicNoFollow,
+} = require('../lib/fs-safe.js');
 
 function resolveScriptPath() {
   let p = decodeURIComponent(new URL(import.meta.url).pathname);
@@ -30,7 +38,7 @@ const CANVAS = 1024;
 // 1. Multi-Theme / Platform-Adaptive Palettes (Daylight Studio + Native Dark Feed)
 // ---------------------------------------------------------------------------
 
-const PALETTES = {
+export const PALETTES = {
   victoriaLight: {
     id: 'victoria-light',
     theme: 'light',
@@ -955,118 +963,148 @@ function encodeIco(frames) {
 const NORTH_STAR_24 =
   'M12 1 C13.5 8.5 15.5 10.5 21.5 12 C15.5 13.5 13.5 15.5 12 23 C10.5 15.5 8.5 13.5 2.5 12 C8.5 10.5 10.5 8.5 12 1 Z';
 
-function buildLogoSvg(palette, cPathD, hornPathD, starPathD, subtitleOverride) {
+export const UI_FONT_STACK =
+  "Inter, 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Liberation Sans', 'DejaVu Sans', sans-serif";
+export const SERIF_FONT_STACK =
+  "'Didot', 'Bodoni MT', 'Playfair Display', Georgia, 'Times New Roman', serif";
+
+export function escapeXml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function assertSafeXmlComment(comment) {
+  const text = String(comment);
+  if (text.includes('--') || text.endsWith('-')) {
+    throw new Error('Invalid XML comment: must not contain "--" or end with "-"');
+  }
+  return text;
+}
+
+export function buildLogoSvg(palette, cPathD, hornPathD, starPathD, subtitleOverride) {
   const subtitle = subtitleOverride || palette.subtitle;
-  const gradId = `cc-bg-${palette.id}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 132" width="540" height="132" role="img" aria-label="CloutChaser — ${subtitle}">
-  <title>CloutChaser (${palette.displayName} · ${palette.theme})</title>
+  const gradId = escapeXml(`cc-bg-${palette.id}`);
+  const ariaLabel = escapeXml(`CloutChaser — ${subtitle}`);
+  const titleText = escapeXml(`CloutChaser (${palette.displayName} · ${palette.theme})`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 132" width="540" height="132" role="img" aria-label="${ariaLabel}">
+  <title>${titleText}</title>
   <defs>
     <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="${palette.bg0}" />
-      <stop offset="100%" stop-color="${palette.bg1}" />
+      <stop offset="0%" stop-color="${escapeXml(palette.bg0)}" />
+      <stop offset="100%" stop-color="${escapeXml(palette.bg1)}" />
     </linearGradient>
   </defs>
-  <rect x="2" y="2" width="536" height="128" rx="18" fill="url(#${gradId})" stroke="${palette.border}" stroke-width="2" />
-  <rect x="20" y="20" width="92" height="92" rx="22" fill="${palette.surface}" stroke="${palette.border}" stroke-width="1.5" />
+  <rect x="2" y="2" width="536" height="128" rx="18" fill="url(#${gradId})" stroke="${escapeXml(palette.border)}" stroke-width="2" />
+  <rect x="20" y="20" width="92" height="92" rx="22" fill="${escapeXml(palette.surface)}" stroke="${escapeXml(palette.border)}" stroke-width="1.5" />
   <g transform="translate(20, 20) scale(0.0898)">
-    <path d="${hornPathD}" fill="${palette.primary}" opacity="0.94" />
-    <path d="${cPathD}" fill="${palette.ink}" />
-    <path d="${starPathD}" fill="${palette.star}" />
+    <path d="${escapeXml(hornPathD)}" fill="${escapeXml(palette.primary)}" opacity="0.94" />
+    <path d="${escapeXml(cPathD)}" fill="${escapeXml(palette.ink)}" />
+    <path d="${escapeXml(starPathD)}" fill="${escapeXml(palette.star)}" />
   </g>
-  <text x="132" y="64" fill="${palette.ink}" font-family="'Didot', 'Bodoni MT', 'Playfair Display', Georgia, 'Times New Roman', serif" font-size="43" font-weight="700" letter-spacing="-0.6">CloutChaser</text>
+  <text x="132" y="64" fill="${escapeXml(palette.ink)}" font-family="${SERIF_FONT_STACK}" font-size="43" font-weight="700" letter-spacing="-0.6">${escapeXml('CloutChaser')}</text>
   <g transform="translate(384, 34) scale(1.1)">
-    <path d="${NORTH_STAR_24}" fill="${palette.star}" />
+    <path d="${NORTH_STAR_24}" fill="${escapeXml(palette.star)}" />
   </g>
-  <line x1="132" y1="78" x2="512" y2="78" stroke="${palette.primary}" stroke-width="1.5" stroke-opacity="0.78" />
-  <text x="132" y="100" fill="${palette.inkMuted}" font-family="Inter, 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="1.4">${subtitle}</text>
-  <text x="512" y="100" text-anchor="end" fill="${palette.secondary}" font-family="'Didot', Georgia, serif" font-size="12.5" font-weight="700" letter-spacing="0.8">Crew✦</text>
+  <line x1="132" y1="78" x2="512" y2="78" stroke="${escapeXml(palette.primary)}" stroke-width="1.5" stroke-opacity="0.78" />
+  <text x="132" y="100" fill="${escapeXml(palette.inkMuted)}" font-family="${UI_FONT_STACK}" font-size="11" font-weight="600" letter-spacing="1.4">${escapeXml(subtitle)}</text>
+  <text x="512" y="100" text-anchor="end" fill="${escapeXml(palette.secondary)}" font-family="${SERIF_FONT_STACK}" font-size="12.5" font-weight="700" letter-spacing="0.8">${escapeXml('Crew✦')}</text>
 </svg>
 `;
 }
 
-function buildPortraitSvg(palette) {
-  const gradId = `cc-port-${palette.id}`;
-  const clipId = `cc-clip-${palette.id}`;
+export function buildPortraitSvg(palette) {
+  const gradId = escapeXml(`cc-port-${palette.id}`);
+  const clipId = escapeXml(`cc-clip-${palette.id}`);
   const isVictoria = palette.alterEgo === 'victoria';
+  const ariaLabel = escapeXml(`CloutChaser — ${palette.displayName} (${palette.theme})`);
+  const titleText = escapeXml(`${palette.displayName} (${palette.theme})`);
   const hairBack = isVictoria
-    ? `<rect x="180" y="148" width="152" height="196" rx="72" fill="${palette.hair}" />`
-    : `<rect x="190" y="148" width="132" height="100" rx="46" fill="${palette.hair}" />`;
+    ? `<rect x="180" y="148" width="152" height="196" rx="72" fill="${escapeXml(palette.hair)}" />`
+    : `<rect x="190" y="148" width="132" height="100" rx="46" fill="${escapeXml(palette.hair)}" />`;
   const hairTop = isVictoria
-    ? `<path d="M188 214 C194 146 318 142 324 214 C296 184 226 184 188 214 Z" fill="${palette.hair}" />`
-    : `<path d="M196 196 C206 154 306 154 316 196 C284 176 228 176 196 196 Z" fill="${palette.hair}" />`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="CloutChaser — ${palette.displayName} (${palette.theme})">
-  <title>${palette.displayName} (${palette.theme})</title>
+    ? `<path d="M188 214 C194 146 318 142 324 214 C296 184 226 184 188 214 Z" fill="${escapeXml(palette.hair)}" />`
+    : `<path d="M196 196 C206 154 306 154 316 196 C284 176 228 176 196 196 Z" fill="${escapeXml(palette.hair)}" />`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="${ariaLabel}">
+  <title>${titleText}</title>
   <defs>
     <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="${palette.bg0}" />
-      <stop offset="100%" stop-color="${palette.bg1}" />
+      <stop offset="0%" stop-color="${escapeXml(palette.bg0)}" />
+      <stop offset="100%" stop-color="${escapeXml(palette.bg1)}" />
     </linearGradient>
     <clipPath id="${clipId}">
       <circle cx="256" cy="242" r="158" />
     </clipPath>
   </defs>
-  <rect x="20" y="20" width="472" height="472" rx="72" fill="url(#${gradId})" stroke="${palette.border}" stroke-width="4" />
-  <circle cx="256" cy="242" r="180" fill="none" stroke="${palette.secondary}" stroke-width="2.5" stroke-dasharray="8 6" opacity="0.65" />
-  <circle cx="256" cy="242" r="166" fill="${palette.surface}" stroke="${palette.primary}" stroke-width="5" />
+  <rect x="20" y="20" width="472" height="472" rx="72" fill="url(#${gradId})" stroke="${escapeXml(palette.border)}" stroke-width="4" />
+  <circle cx="256" cy="242" r="180" fill="none" stroke="${escapeXml(palette.secondary)}" stroke-width="2.5" stroke-dasharray="8 6" opacity="0.65" />
+  <circle cx="256" cy="242" r="166" fill="${escapeXml(palette.surface)}" stroke="${escapeXml(palette.primary)}" stroke-width="5" />
   <g clip-path="url(#${clipId})">
     ${hairBack}
-    <rect x="128" y="308" width="256" height="156" rx="74" fill="${palette.garment}" />
-    <path d="M214 310 L256 382 L298 310" fill="none" stroke="${palette.lapel}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
-    <rect x="234" y="264" width="44" height="58" rx="18" fill="${palette.skin}" />
-    <ellipse cx="256" cy="222" rx="54" ry="62" fill="${palette.skin}" />
+    <rect x="128" y="308" width="256" height="156" rx="74" fill="${escapeXml(palette.garment)}" />
+    <path d="M214 310 L256 382 L298 310" fill="none" stroke="${escapeXml(palette.lapel)}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="234" y="264" width="44" height="58" rx="18" fill="${escapeXml(palette.skin)}" />
+    <ellipse cx="256" cy="222" rx="54" ry="62" fill="${escapeXml(palette.skin)}" />
     ${hairTop}
-    <circle cx="236" cy="222" r="13" fill="none" stroke="${palette.ink}" stroke-width="3.2" />
-    <circle cx="276" cy="222" r="13" fill="none" stroke="${palette.ink}" stroke-width="3.2" />
-    <line x1="249" y1="222" x2="263" y2="222" stroke="${palette.ink}" stroke-width="3" />
-    <path d="M240 252 Q256 262 272 250" fill="none" stroke="${palette.primary}" stroke-width="3.6" stroke-linecap="round" />
+    <circle cx="236" cy="222" r="13" fill="none" stroke="${escapeXml(palette.ink)}" stroke-width="3.2" />
+    <circle cx="276" cy="222" r="13" fill="none" stroke="${escapeXml(palette.ink)}" stroke-width="3.2" />
+    <line x1="249" y1="222" x2="263" y2="222" stroke="${escapeXml(palette.ink)}" stroke-width="3" />
+    <path d="M240 252 Q256 262 272 250" fill="none" stroke="${escapeXml(palette.primary)}" stroke-width="3.6" stroke-linecap="round" />
   </g>
   <g transform="translate(384, 58) scale(2.6)">
-    <path d="${NORTH_STAR_24}" fill="${palette.star}" />
+    <path d="${NORTH_STAR_24}" fill="${escapeXml(palette.star)}" />
   </g>
-  <rect x="112" y="420" width="288" height="40" rx="20" fill="${palette.capBg}" />
-  <text x="256" y="445" text-anchor="middle" fill="${palette.capFg}" font-family="Inter, 'SF Pro Text', -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="2">${palette.displayName}</text>
+  <rect x="112" y="420" width="288" height="40" rx="20" fill="${escapeXml(palette.capBg)}" />
+  <text x="256" y="445" text-anchor="middle" fill="${escapeXml(palette.capFg)}" font-family="${UI_FONT_STACK}" font-size="14" font-weight="700" letter-spacing="2">${escapeXml(palette.displayName)}</text>
 </svg>
 `;
 }
 
-function buildBadgeSvg(palette, labelOverride) {
+export function buildBadgeSvg(palette, labelOverride) {
   const capLabel = labelOverride || `CLOUTCHASER · ${palette.shortTag}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 46" width="620" height="46" role="img" aria-label="${capLabel} — HUMAN-VOICE · PLATFORM-NATIVE · SAFE-TO-PUBLISH">
-  <title>${capLabel} · Gates Badge (${palette.theme})</title>
-  <rect x="1" y="1" width="618" height="44" rx="9" fill="${palette.surface}" stroke="${palette.border}" stroke-width="1.5" />
-  <path d="M10 1 H214 V45 H10 Q1 45 1 36 V10 Q1 1 10 1 Z" fill="${palette.capBg}" />
+  const ariaLabel = escapeXml(`${capLabel} — HUMAN-VOICE · PLATFORM-NATIVE · SAFE-TO-PUBLISH`);
+  const titleText = escapeXml(`${capLabel} · Gates Badge (${palette.theme})`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 46" width="620" height="46" role="img" aria-label="${ariaLabel}">
+  <title>${titleText}</title>
+  <rect x="1" y="1" width="618" height="44" rx="9" fill="${escapeXml(palette.surface)}" stroke="${escapeXml(palette.border)}" stroke-width="1.5" />
+  <path d="M10 1 H214 V45 H10 Q1 45 1 36 V10 Q1 1 10 1 Z" fill="${escapeXml(palette.capBg)}" />
   <g transform="translate(13, 13) scale(0.84)">
-    <path d="${NORTH_STAR_24}" fill="${palette.star}" />
+    <path d="${NORTH_STAR_24}" fill="${escapeXml(palette.star)}" />
   </g>
-  <text x="40" y="27" fill="${palette.capFg}" font-family="Inter, 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" letter-spacing="1.1">${capLabel}</text>
-  <text x="417" y="27" text-anchor="middle" fill="${palette.ink}" font-family="Inter, 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" letter-spacing="1.0">HUMAN-VOICE · PLATFORM-NATIVE · SAFE-TO-PUBLISH</text>
+  <text x="40" y="27" fill="${escapeXml(palette.capFg)}" font-family="${UI_FONT_STACK}" font-size="11" font-weight="700" letter-spacing="1.1">${escapeXml(capLabel)}</text>
+  <text x="417" y="27" text-anchor="middle" fill="${escapeXml(palette.ink)}" font-family="${UI_FONT_STACK}" font-size="11" font-weight="700" letter-spacing="1.0">${escapeXml('HUMAN-VOICE · PLATFORM-NATIVE · SAFE-TO-PUBLISH')}</text>
 </svg>
 `;
 }
 
-function buildSealSvg(palette, cPathD, hornPathD, starPathD, personaTagOverride) {
+export function buildSealSvg(palette, cPathD, hornPathD, starPathD, personaTagOverride) {
   const personaTag = personaTagOverride || palette.displayName;
-  const gradId = `cc-seal-${palette.id}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="CloutChaser Verified Seal — ${personaTag}">
-  <title>CloutChaser Verification Seal (${personaTag} · ${palette.theme})</title>
+  const gradId = escapeXml(`cc-seal-${palette.id}`);
+  const ariaLabel = escapeXml(`CloutChaser Verified Seal — ${personaTag}`);
+  const titleText = escapeXml(`CloutChaser Verification Seal (${personaTag} · ${palette.theme})`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="${ariaLabel}">
+  <title>${titleText}</title>
   <defs>
     <linearGradient id="${gradId}" x1="12%" y1="8%" x2="88%" y2="92%">
-      <stop offset="0%" stop-color="${palette.bg0}" />
-      <stop offset="100%" stop-color="${palette.bg1}" />
+      <stop offset="0%" stop-color="${escapeXml(palette.bg0)}" />
+      <stop offset="100%" stop-color="${escapeXml(palette.bg1)}" />
     </linearGradient>
   </defs>
-  <circle cx="120" cy="120" r="114" fill="url(#${gradId})" stroke="${palette.primary}" stroke-width="3" />
-  <circle cx="120" cy="120" r="102" fill="none" stroke="${palette.secondary}" stroke-width="1.5" stroke-dasharray="4 3" />
-  <circle cx="120" cy="120" r="92" fill="none" stroke="${palette.ink}" stroke-opacity="0.2" stroke-width="1" />
-  <text x="120" y="50" text-anchor="middle" fill="${palette.inkMuted}" font-family="Inter, 'SF Pro Text', -apple-system, sans-serif" font-size="9.5" font-weight="700" letter-spacing="2.2">CREW✦ VERIFIED</text>
+  <circle cx="120" cy="120" r="114" fill="url(#${gradId})" stroke="${escapeXml(palette.primary)}" stroke-width="3" />
+  <circle cx="120" cy="120" r="102" fill="none" stroke="${escapeXml(palette.secondary)}" stroke-width="1.5" stroke-dasharray="4 3" />
+  <circle cx="120" cy="120" r="92" fill="none" stroke="${escapeXml(palette.ink)}" stroke-opacity="0.2" stroke-width="1" />
+  <text x="120" y="50" text-anchor="middle" fill="${escapeXml(palette.inkMuted)}" font-family="${UI_FONT_STACK}" font-size="9.5" font-weight="700" letter-spacing="2.2">${escapeXml('CREW✦ VERIFIED')}</text>
   <g transform="translate(64, 56) scale(0.109)">
-    <path d="${hornPathD}" fill="${palette.primary}" opacity="0.94" />
-    <path d="${cPathD}" fill="${palette.ink}" />
-    <path d="${starPathD}" fill="${palette.star}" />
+    <path d="${escapeXml(hornPathD)}" fill="${escapeXml(palette.primary)}" opacity="0.94" />
+    <path d="${escapeXml(cPathD)}" fill="${escapeXml(palette.ink)}" />
+    <path d="${escapeXml(starPathD)}" fill="${escapeXml(palette.star)}" />
   </g>
-  <rect x="30" y="162" width="180" height="24" rx="12" fill="${palette.capBg}" />
-  <text x="120" y="178" text-anchor="middle" fill="${palette.capFg}" font-family="Inter, 'SF Pro Text', -apple-system, sans-serif" font-size="9.2" font-weight="700" letter-spacing="1.3">${personaTag}</text>
-  <text x="120" y="203" text-anchor="middle" fill="${palette.inkMuted}" font-family="Inter, 'SF Pro Text', -apple-system, sans-serif" font-size="8.0" font-weight="700" letter-spacing="1.0">ZERO AI-SLOP · DRAFT-ONLY SAFE</text>
+  <rect x="30" y="162" width="180" height="24" rx="12" fill="${escapeXml(palette.capBg)}" />
+  <text x="120" y="178" text-anchor="middle" fill="${escapeXml(palette.capFg)}" font-family="${UI_FONT_STACK}" font-size="9.2" font-weight="700" letter-spacing="1.3">${escapeXml(personaTag)}</text>
+  <text x="120" y="203" text-anchor="middle" fill="${escapeXml(palette.inkMuted)}" font-family="${UI_FONT_STACK}" font-size="8.0" font-weight="700" letter-spacing="1.0">${escapeXml('ZERO AI-SLOP · DRAFT-ONLY SAFE')}</text>
 </svg>
 `;
 }
@@ -1075,21 +1113,25 @@ function buildSealSvg(palette, cPathD, hornPathD, starPathD, personaTagOverride)
 // 6. Safe Output Guard & Main Build Entrypoint (All 36 Vendored Brand Assets)
 // ---------------------------------------------------------------------------
 
-function assertSafeTarget(filePath) {
+export function assertSafeTarget(filePath, rootDir = ROOT) {
   const resolved = path.resolve(filePath);
   const segs = resolved.split(path.sep).map((s) => s.toLowerCase());
   if (segs.includes('.ai-audit') || segs.includes('.git') || segs.includes('.crew.json')) {
     throw new Error(`Refused to write visual asset to protected path: ${filePath}`);
   }
-  if (fs.existsSync(resolved) && fs.lstatSync(resolved).isSymbolicLink()) {
-    throw new Error(`Refused to overwrite symlinked asset path: ${filePath}`);
-  }
+  const stopDir = rootDir ? path.resolve(rootDir) : null;
+  assertNoAncestorSymlinks(resolved, 'asset path', stopDir);
+  assertNotSymlinkIfExists(resolved, 'asset path', 'file');
   return resolved;
 }
 
 export function buildAllAssets(rootDir = ROOT) {
-  const assetsDir = path.join(rootDir, 'assets');
+  const resolvedRoot = path.resolve(rootDir);
+  const assetsDir = path.join(resolvedRoot, 'assets');
   const iconsDir = path.join(assetsDir, 'icons');
+  assertNoAncestorSymlinks(resolvedRoot, 'assets root directory');
+  assertNotSymlinkIfExists(assetsDir, 'assets directory', 'dir');
+  assertNotSymlinkIfExists(iconsDir, 'assets/icons directory', 'dir');
   fs.mkdirSync(iconsDir, { recursive: true });
 
   const starCenter = [760, 736];
@@ -1218,9 +1260,8 @@ export function buildAllAssets(rootDir = ROOT) {
 
   const written = [];
   for (const [relPath, buf] of outputs) {
-    const dest = assertSafeTarget(path.join(rootDir, relPath));
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, buf);
+    const dest = assertSafeTarget(path.join(resolvedRoot, relPath), resolvedRoot);
+    writeAtomicNoFollow(dest, buf, `visual asset (${relPath})`, 0o644, resolvedRoot);
     written.push({ path: relPath, bytes: buf.length });
   }
   return written;
