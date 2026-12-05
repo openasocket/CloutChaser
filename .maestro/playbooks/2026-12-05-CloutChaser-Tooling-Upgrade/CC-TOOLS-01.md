@@ -45,7 +45,7 @@
     - Strictly offline: zero outbound network I/O (enclave-safe by construction).
   - Check: `node --check engine/spec-loader.js` exits `0`.
 
-- [ ] **1.4 — Author unit and adversarial security tests for Phase 1 in `test/spec-loader.test.js`.**
+- [x] **1.4 — Author unit and adversarial security tests for Phase 1 in `test/spec-loader.test.js`.**
   - Files: `test/spec-loader.test.js`.
   - Use `node:test` and `node:assert/strict` with isolated temp directories (`os.tmpdir()`).
   - Cover:
