@@ -1,6 +1,7 @@
 ---
 name: cloutchaser-gain
 description: "Local read-only report of CloutChaser drafts, gate checks, PreToolUse guard blocks, memory health, VIBES, and Crew Spark."
+argument-hint: "[summary|full|json]"
 disable-model-invocation: true
 ---
 

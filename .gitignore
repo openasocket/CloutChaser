@@ -3,6 +3,7 @@
 !.maestro/playbooks/
 .crew/flashmob/
 .sloptimize/
+.local/
 node_modules/
 *.tmp
 .cloutchaser-memory/
