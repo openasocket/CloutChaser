@@ -244,7 +244,7 @@ Emitted when coordinating verified launch campaigns, voice canon updates, or cri
 
 ```text
 [CREW-SYNC id=SYNC-CC-01 from=cloutchaser to=storyteller,measureup,userchamp kind=handoff vv=6.0]
-Topic: v0.1.7 Launch Thread Staged (X + Bluesky) & Community FAQ Sync
+Topic: v0.1.8 Launch Thread Staged (X + Bluesky) & Community FAQ Sync
 Impact: Native platform drafts staged at Step 1 (Draft-Only) with attribution tags ready for MeasureUp and safe-topic FAQ pointers aligned with UserChamp.
 Action: Confirm proof metrics in .storyteller.json and verify UTM/cohort tracking in .measureup.json before PublishPublic confirmation.
 ```
@@ -253,3 +253,8 @@ Action: Confirm proof metrics in .storyteller.json and verify UTM/cohort trackin
 - Consumes `[RAINMAKER-TASK]` from `RainMaker` (`Value Val`), `[CREW-SYNC]` from `Crew Universe` / `StoryTeller`, and policy/incident alerts from `RedLine`, `InfraSmith`, `EdgeLord`, and `HeadHoncho`.
 - Appends sanitized `< 4096`-byte LF-only community-bug, feature-demand, and crisis-signal proposals to `.rainmaker-inbox.jsonl` (`from: "cloutchaser"`, `persona: "Viral Vic"`) for `RainMaker` triage.
 - Reads `.ai-audit/` [VIBES](https://www.itsavibe.ai) provenance files strictly read-only for telemetry and passive GRPO scoring, and blocks all direct tampering via `hooks/guard.js`.
+
+### 7.5 Git Commits, `Crew:` Trailers & Explicit Release Notes
+- **Mandatory `Crew:` Trailer:** Every git commit authored or co-authored by `CloutChaser` MUST end with a single-line `Crew:` trailer (`Crew: CloutChaser <https://thecrewis.here/cloutchaser>`, `Crew: CloutChaser (<short-skill>) <https://thecrewis.here/cloutchaser>` stripping `cloutchaser-`, `plan.gitTrailer` during a FlashMob run, or combined personas on one line linking `https://thecrewis.here`), skipped ONLY if explicitly opted out via `CREW_GIT_TRAILERS=0` or `"gitTrailers": false` in `.crew.json` / `$CREW_CONFIG_DIR/registry.json`.
+- **Structured Commit Notes:** Every git commit MUST include a clear subject line plus a concise bulleted body describing what changed and how it was verified, followed by the `Crew:` trailer (never bare 1-line commits without context).
+- **Explicit Release Notes:** Every annotated tag / GitHub Release MUST include explicit written Markdown release notes (`gh release create vX.Y.Z --title "vX.Y.Z" --notes "..."` or `--notes-file`) covering `## What's Changed`, highlights, commits included, verification results, and a `**Full Changelog**` compare link. **NEVER** rely on `gh release create --generate-notes` alone (GitHub omits direct-to-main commits and produces empty 1-line changelog links).
