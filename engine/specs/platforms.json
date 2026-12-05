@@ -1,0 +1,564 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "cloutchaser-platform-specs",
+  "updatedAt": "2026-12-05",
+  "themeBackdrops": {
+    "daylightStudio": "#FAF8F5",
+    "nativeDarkFeed": "#0B0E1A"
+  },
+  "dualThemeContrastDefaults": {
+    "minWcagAaNormalText": 4.5,
+    "minWcagAaLargeText": 3.0,
+    "minApcaLc": 60,
+    "requireOpaqueBackdropForTransparentAssets": true
+  },
+  "platforms": {
+    "x": {
+      "id": "x",
+      "displayName": "X",
+      "supportedKinds": ["post", "thread", "reply", "quote"],
+      "limits": {
+        "unit": "weighted-chars",
+        "postMaxChars": 280,
+        "recommendedPostChars": 260,
+        "threadItemMaxChars": 280,
+        "titleMaxChars": null,
+        "bioMaxChars": 160,
+        "foldPreviewChars": 280,
+        "urlWeighting": {
+          "mode": "fixed",
+          "fixedLength": 23,
+          "countsTowardLimit": true,
+          "note": "t.co wraps every http(s) URL to 23 weighted characters regardless of literal length."
+        },
+        "maxHashtags": 2,
+        "maxLinksInPost": 1
+      },
+      "thread": {
+        "supported": true,
+        "maxItems": 10,
+        "recommendedMaxItems": 6,
+        "numberingStyle": "n/total",
+        "linkPlacement": "final-reply"
+      },
+      "media": {
+        "aspectRatioTolerance": 0.05,
+        "supportedAspectRatios": [
+          { "label": "16:9", "ratio": 1.7778, "tolerance": 0.05 },
+          { "label": "1.91:1", "ratio": 1.91, "tolerance": 0.05 },
+          { "label": "1:1", "ratio": 1.0, "tolerance": 0.05 },
+          { "label": "4:5", "ratio": 0.8, "tolerance": 0.05 }
+        ],
+        "minWidthPx": 600,
+        "minHeightPx": 335,
+        "recommendedWidthPx": 1200,
+        "recommendedHeightPx": 675,
+        "altText": {
+          "required": true,
+          "minChars": 10,
+          "maxChars": 1000
+        },
+        "openGraph": {
+          "ogTitleMaxChars": 70,
+          "ogDescriptionMaxChars": 200,
+          "twitterCardTypes": ["summary_large_image", "summary"]
+        }
+      },
+      "nativeRules": {
+        "linkPenalty": "high",
+        "externalLinkGuidance": "Avoid external links in the hook post; isolate canonical links in the final reply so reach is not throttled.",
+        "antiSlopChecks": [
+          "two-second-artifact-hook",
+          "isolate-external-link-final-reply",
+          "no-hashtag-stuffing",
+          "no-engagement-bait"
+        ],
+        "forbiddenTitlePhrases": [],
+        "disclosureCues": [],
+        "cadenceGuidance": "Lead with a concrete diff, benchmark, or screenshot; keep thread posts <= 260 chars with crisp line breaks and zero hype."
+      }
+    },
+    "linkedin": {
+      "id": "linkedin",
+      "displayName": "LinkedIn",
+      "supportedKinds": ["post", "reply", "article"],
+      "limits": {
+        "unit": "characters",
+        "postMaxChars": 3000,
+        "recommendedPostChars": 1300,
+        "threadItemMaxChars": 3000,
+        "titleMaxChars": null,
+        "bioMaxChars": 220,
+        "foldMinChars": 140,
+        "foldPreviewChars": 210,
+        "urlWeighting": {
+          "mode": "literal",
+          "fixedLength": null,
+          "countsTowardLimit": true,
+          "note": "LinkedIn counts literal URL characters toward the 3000-character post limit."
+        },
+        "maxHashtags": 3,
+        "maxLinksInPost": 1
+      },
+      "thread": {
+        "supported": false,
+        "maxItems": 1,
+        "recommendedMaxItems": 1,
+        "numberingStyle": "none",
+        "linkPlacement": "below-fold-or-first-comment"
+      },
+      "media": {
+        "aspectRatioTolerance": 0.05,
+        "supportedAspectRatios": [
+          { "label": "1.91:1", "ratio": 1.91, "tolerance": 0.05 },
+          { "label": "16:9", "ratio": 1.7778, "tolerance": 0.05 },
+          { "label": "1:1", "ratio": 1.0, "tolerance": 0.05 },
+          { "label": "4:5", "ratio": 0.8, "tolerance": 0.05 }
+        ],
+        "minWidthPx": 552,
+        "minHeightPx": 276,
+        "recommendedWidthPx": 1200,
+        "recommendedHeightPx": 627,
+        "altText": {
+          "required": true,
+          "minChars": 10,
+          "maxChars": 300
+        },
+        "openGraph": {
+          "ogTitleMaxChars": 70,
+          "ogDescriptionMaxChars": 160,
+          "twitterCardTypes": ["summary_large_image"]
+        }
+      },
+      "nativeRules": {
+        "linkPenalty": "medium",
+        "externalLinkGuidance": "Earn the click before the 140-210 character fold; keep external links below the fold or in the first comment instead of dropping a bare link preview.",
+        "antiSlopChecks": [
+          "hook-before-fold-210",
+          "no-broetry-staircasing",
+          "no-engagement-bait-questions",
+          "no-corporate-buzzwords"
+        ],
+        "forbiddenTitlePhrases": [],
+        "disclosureCues": [],
+        "cadenceGuidance": "Open with a candid founder observation before the fold; use short grounded paragraphs with zero bro-etry 1-line staircasing or 'Agree? Thoughts?' bait."
+      }
+    },
+    "bluesky": {
+      "id": "bluesky",
+      "displayName": "Bluesky",
+      "supportedKinds": ["post", "thread", "reply", "quote"],
+      "limits": {
+        "unit": "graphemes",
+        "postMaxChars": 300,
+        "recommendedPostChars": 280,
+        "threadItemMaxChars": 300,
+        "titleMaxChars": null,
+        "bioMaxChars": 256,
+        "foldPreviewChars": 300,
+        "urlWeighting": {
+          "mode": "literal",
+          "fixedLength": null,
+          "countsTowardLimit": true,
+          "note": "ATProto enforces a strict 300-grapheme ceiling on visible post text."
+        },
+        "maxHashtags": 2,
+        "maxLinksInPost": 1
+      },
+      "thread": {
+        "supported": true,
+        "maxItems": 10,
+        "recommendedMaxItems": 6,
+        "numberingStyle": "n/total",
+        "linkPlacement": "inline-card-or-final-post"
+      },
+      "media": {
+        "aspectRatioTolerance": 0.05,
+        "supportedAspectRatios": [
+          { "label": "16:9", "ratio": 1.7778, "tolerance": 0.05 },
+          { "label": "1.91:1", "ratio": 1.91, "tolerance": 0.05 },
+          { "label": "1:1", "ratio": 1.0, "tolerance": 0.05 },
+          { "label": "4:5", "ratio": 0.8, "tolerance": 0.05 },
+          { "label": "4:3", "ratio": 1.3333, "tolerance": 0.05 }
+        ],
+        "minWidthPx": 600,
+        "minHeightPx": 338,
+        "recommendedWidthPx": 1200,
+        "recommendedHeightPx": 675,
+        "altText": {
+          "required": true,
+          "minChars": 10,
+          "maxChars": 2000
+        },
+        "openGraph": {
+          "ogTitleMaxChars": 70,
+          "ogDescriptionMaxChars": 200,
+          "twitterCardTypes": ["summary_large_image"]
+        }
+      },
+      "nativeRules": {
+        "linkPenalty": "low",
+        "externalLinkGuidance": "Bluesky does not throttle outbound links; pair direct links with clean OpenGraph cards and descriptive alt-text.",
+        "antiSlopChecks": [
+          "direct-builder-artifact",
+          "alt-text-expected",
+          "no-hashtag-stuffing",
+          "no-corporate-hype"
+        ],
+        "forbiddenTitlePhrases": [],
+        "disclosureCues": [],
+        "cadenceGuidance": "Conversational builder cadence within 300 graphemes; show real diffs, screenshots, or clips without growth-hack phrasing."
+      }
+    },
+    "threads": {
+      "id": "threads",
+      "displayName": "Threads",
+      "supportedKinds": ["post", "thread", "reply"],
+      "limits": {
+        "unit": "graphemes",
+        "postMaxChars": 500,
+        "recommendedPostChars": 420,
+        "threadItemMaxChars": 500,
+        "titleMaxChars": null,
+        "bioMaxChars": 150,
+        "foldPreviewChars": 500,
+        "urlWeighting": {
+          "mode": "literal",
+          "fixedLength": null,
+          "countsTowardLimit": true,
+          "note": "Threads counts literal URL characters toward the 500-character limit."
+        },
+        "maxHashtags": 1,
+        "maxLinksInPost": 1
+      },
+      "thread": {
+        "supported": true,
+        "maxItems": 8,
+        "recommendedMaxItems": 5,
+        "numberingStyle": "n/total",
+        "linkPlacement": "final-post"
+      },
+      "media": {
+        "aspectRatioTolerance": 0.05,
+        "supportedAspectRatios": [
+          { "label": "16:9", "ratio": 1.7778, "tolerance": 0.05 },
+          { "label": "1:1", "ratio": 1.0, "tolerance": 0.05 },
+          { "label": "4:5", "ratio": 0.8, "tolerance": 0.05 },
+          { "label": "9:16", "ratio": 0.5625, "tolerance": 0.05 }
+        ],
+        "minWidthPx": 540,
+        "minHeightPx": 540,
+        "recommendedWidthPx": 1080,
+        "recommendedHeightPx": 1080,
+        "altText": {
+          "required": true,
+          "minChars": 10,
+          "maxChars": 1000
+        },
+        "openGraph": {
+          "ogTitleMaxChars": 70,
+          "ogDescriptionMaxChars": 180,
+          "twitterCardTypes": ["summary_large_image"]
+        }
+      },
+      "nativeRules": {
+        "linkPenalty": "medium",
+        "externalLinkGuidance": "Open with a conversational observation or visual artifact; use at most one topic tag and place external links in the closing post.",
+        "antiSlopChecks": [
+          "conversational-opener",
+          "single-topic-tag-max",
+          "no-hashtag-stuffing",
+          "no-engagement-bait"
+        ],
+        "forbiddenTitlePhrases": [],
+        "disclosureCues": [],
+        "cadenceGuidance": "Natural spoken tone in concise paragraphs; avoid recycled LinkedIn walls of text or multi-hashtag tails."
+      }
+    },
+    "mastodon": {
+      "id": "mastodon",
+      "displayName": "Mastodon",
+      "supportedKinds": ["post", "thread", "reply"],
+      "limits": {
+        "unit": "characters",
+        "postMaxChars": 500,
+        "recommendedPostChars": 450,
+        "threadItemMaxChars": 500,
+        "titleMaxChars": null,
+        "bioMaxChars": 500,
+        "foldPreviewChars": 500,
+        "urlWeighting": {
+          "mode": "fixed",
+          "fixedLength": 23,
+          "countsTowardLimit": true,
+          "note": "Default Mastodon instances count every http(s) URL as 23 characters regardless of literal length."
+        },
+        "maxHashtags": 3,
+        "maxLinksInPost": 2
+      },
+      "thread": {
+        "supported": true,
+        "maxItems": 8,
+        "recommendedMaxItems": 5,
+        "numberingStyle": "n/total",
+        "linkPlacement": "inline-or-final"
+      },
+      "media": {
+        "aspectRatioTolerance": 0.05,
+        "supportedAspectRatios": [
+          { "label": "16:9", "ratio": 1.7778, "tolerance": 0.05 },
+          { "label": "1.91:1", "ratio": 1.91, "tolerance": 0.05 },
+          { "label": "1:1", "ratio": 1.0, "tolerance": 0.05 },
+          { "label": "4:3", "ratio": 1.3333, "tolerance": 0.05 }
+        ],
+        "minWidthPx": 600,
+        "minHeightPx": 338,
+        "recommendedWidthPx": 1200,
+        "recommendedHeightPx": 675,
+        "altText": {
+          "required": true,
+          "minChars": 12,
+          "maxChars": 1500
+        },
+        "openGraph": {
+          "ogTitleMaxChars": 70,
+          "ogDescriptionMaxChars": 200,
+          "twitterCardTypes": ["summary_large_image"]
+        }
+      },
+      "nativeRules": {
+        "linkPenalty": "none",
+        "externalLinkGuidance": "Direct open-web links are welcome inline; always supply descriptive alt-text and use CamelCase hashtags (#OpenSource) for screen readers.",
+        "antiSlopChecks": [
+          "accessible-alt-text-mandatory",
+          "camelcase-hashtags",
+          "content-warning-when-sensitive",
+          "no-corporate-brand-speak"
+        ],
+        "forbiddenTitlePhrases": [],
+        "disclosureCues": [],
+        "cadenceGuidance": "Community-first open-web builder voice; zero engagement bait; thoughtful content notices when needed."
+      }
+    },
+    "reddit": {
+      "id": "reddit",
+      "displayName": "Reddit",
+      "supportedKinds": ["post", "reply"],
+      "limits": {
+        "unit": "characters",
+        "postMaxChars": 40000,
+        "recommendedPostChars": 2500,
+        "threadItemMaxChars": 10000,
+        "titleMaxChars": 300,
+        "bioMaxChars": 200,
+        "foldPreviewChars": 300,
+        "urlWeighting": {
+          "mode": "literal",
+          "fixedLength": null,
+          "countsTowardLimit": true,
+          "note": "Reddit counts literal Markdown and URL characters toward post and comment limits."
+        },
+        "maxHashtags": 0,
+        "maxLinksInPost": 3
+      },
+      "thread": {
+        "supported": false,
+        "maxItems": 1,
+        "recommendedMaxItems": 1,
+        "numberingStyle": "none",
+        "linkPlacement": "body-with-context-and-disclosure"
+      },
+      "media": {
+        "aspectRatioTolerance": 0.05,
+        "supportedAspectRatios": [
+          { "label": "16:9", "ratio": 1.7778, "tolerance": 0.05 },
+          { "label": "1.91:1", "ratio": 1.91, "tolerance": 0.05 },
+          { "label": "4:3", "ratio": 1.3333, "tolerance": 0.05 },
+          { "label": "1:1", "ratio": 1.0, "tolerance": 0.05 }
+        ],
+        "minWidthPx": 640,
+        "minHeightPx": 360,
+        "recommendedWidthPx": 1200,
+        "recommendedHeightPx": 675,
+        "altText": {
+          "required": true,
+          "minChars": 10,
+          "maxChars": 500
+        },
+        "openGraph": {
+          "ogTitleMaxChars": 100,
+          "ogDescriptionMaxChars": 200,
+          "twitterCardTypes": ["summary_large_image"]
+        }
+      },
+      "nativeRules": {
+        "linkPenalty": "medium",
+        "externalLinkGuidance": "Never drop a bare promotional link; pair links with reproducible technical details, honest trade-offs, and explicit affiliation disclosure.",
+        "antiSlopChecks": [
+          "self-promo-disclosure-required",
+          "zero-marketing-sheen",
+          "no-hashtags",
+          "reproducible-technical-detail"
+        ],
+        "forbiddenTitlePhrases": [
+          "game-changer",
+          "excited to announce",
+          "unleash the power"
+        ],
+        "disclosureCues": [
+          "i built",
+          "we built",
+          "author here",
+          "maintainer",
+          "i work on",
+          "full disclosure",
+          "affiliated with"
+        ],
+        "cadenceGuidance": "Match subreddit norms with plain peer-to-peer technical substance, honest trade-offs, and clear author disclosure."
+      }
+    },
+    "hn": {
+      "id": "hn",
+      "displayName": "Hacker News",
+      "supportedKinds": ["show-hn", "post", "reply"],
+      "limits": {
+        "unit": "characters",
+        "postMaxChars": 10000,
+        "recommendedPostChars": 1800,
+        "threadItemMaxChars": 10000,
+        "titleMaxChars": 80,
+        "bioMaxChars": 500,
+        "foldPreviewChars": 80,
+        "urlWeighting": {
+          "mode": "literal",
+          "fixedLength": null,
+          "countsTowardLimit": true,
+          "note": "Hacker News counts literal characters for 80-char submission titles and plain-text comments."
+        },
+        "maxHashtags": 0,
+        "maxLinksInPost": 3
+      },
+      "thread": {
+        "supported": false,
+        "maxItems": 1,
+        "recommendedMaxItems": 1,
+        "numberingStyle": "none",
+        "linkPlacement": "submission-url-and-opening-comment"
+      },
+      "media": {
+        "aspectRatioTolerance": 0.05,
+        "supportedAspectRatios": [
+          { "label": "16:9", "ratio": 1.7778, "tolerance": 0.05 },
+          { "label": "1.91:1", "ratio": 1.91, "tolerance": 0.05 }
+        ],
+        "minWidthPx": 800,
+        "minHeightPx": 420,
+        "recommendedWidthPx": 1200,
+        "recommendedHeightPx": 630,
+        "altText": {
+          "required": true,
+          "minChars": 10,
+          "maxChars": 300
+        },
+        "openGraph": {
+          "ogTitleMaxChars": 80,
+          "ogDescriptionMaxChars": 180,
+          "twitterCardTypes": ["summary_large_image"]
+        }
+      },
+      "nativeRules": {
+        "linkPenalty": "none",
+        "externalLinkGuidance": "Submit the direct technical artifact URL (repo, docs, or live demo) and explain what was built, architecture trade-offs, and how to try it in the opening comment.",
+        "antiSlopChecks": [
+          "zero-marketing-hype-title",
+          "no-exclamation-marks-in-title",
+          "no-emojis-in-title",
+          "no-hashtags",
+          "plain-technical-prose"
+        ],
+        "forbiddenTitlePhrases": [
+          "game-changer",
+          "revolutionary",
+          "excited to announce",
+          "world's first",
+          "supercharge",
+          "unleash",
+          "disrupting"
+        ],
+        "disclosureCues": [
+          "show hn:",
+          "ask hn:"
+        ],
+        "cadenceGuidance": "Strictly factual, understated technical prose; crisp Show HN: title <= 80 chars without hype, exclamation marks, or marketing adjectives."
+      }
+    },
+    "youtube": {
+      "id": "youtube",
+      "displayName": "YouTube",
+      "supportedKinds": ["script", "post", "reply"],
+      "limits": {
+        "unit": "characters",
+        "postMaxChars": 5000,
+        "recommendedPostChars": 1200,
+        "threadItemMaxChars": 5000,
+        "titleMaxChars": 100,
+        "recommendedTitleChars": 65,
+        "bioMaxChars": 1000,
+        "foldPreviewChars": 150,
+        "urlWeighting": {
+          "mode": "literal",
+          "fixedLength": null,
+          "countsTowardLimit": true,
+          "note": "YouTube counts literal characters for titles (100 max) and video descriptions (5000 max)."
+        },
+        "maxHashtags": 3,
+        "maxLinksInPost": 5
+      },
+      "thread": {
+        "supported": false,
+        "maxItems": 1,
+        "recommendedMaxItems": 1,
+        "numberingStyle": "none",
+        "linkPlacement": "description-below-fold"
+      },
+      "media": {
+        "aspectRatioTolerance": 0.05,
+        "supportedAspectRatios": [
+          { "label": "16:9", "ratio": 1.7778, "tolerance": 0.05 },
+          { "label": "9:16", "ratio": 0.5625, "tolerance": 0.05 }
+        ],
+        "minWidthPx": 1280,
+        "minHeightPx": 720,
+        "recommendedWidthPx": 1280,
+        "recommendedHeightPx": 720,
+        "altText": {
+          "required": true,
+          "minChars": 10,
+          "maxChars": 500
+        },
+        "openGraph": {
+          "ogTitleMaxChars": 70,
+          "ogDescriptionMaxChars": 200,
+          "twitterCardTypes": ["summary_large_image", "player"]
+        }
+      },
+      "nativeRules": {
+        "linkPenalty": "low",
+        "externalLinkGuidance": "Lead the description with a concrete 1-2 line summary before the 150-char fold, then place repo/docs links and chapter timestamps below.",
+        "antiSlopChecks": [
+          "three-second-visual-payoff",
+          "no-clickbait-all-caps",
+          "concrete-description-before-fold",
+          "chapter-timestamps-recommended"
+        ],
+        "forbiddenTitlePhrases": [
+          "you won't believe",
+          "insane",
+          "mind-blowing"
+        ],
+        "disclosureCues": [],
+        "cadenceGuidance": "Anchor the first 3 seconds on the visual demo or benchmark payoff; keep titles concrete <= 65 chars without ALL-CAPS clickbait."
+      }
+    }
+  }
+}

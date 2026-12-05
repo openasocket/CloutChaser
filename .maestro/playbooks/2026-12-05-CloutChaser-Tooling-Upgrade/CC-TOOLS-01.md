@@ -25,7 +25,7 @@
   - Add `.local/` to `.gitignore` (if not already present) so optional bulky `--out` report artifacts never pollute git status.
   - Check: `node -e "const fs=require('fs'),s=fs.readFileSync('skills/cloutchaser-gain/SKILL.md','utf8'); if(!/^argument-hint:\s*\S+/m.test(s)) process.exit(1);"` exits `0`.
 
-- [ ] **1.2 — Create external per-platform spec tables and social prompt-injection / crisis test fixtures under `engine/specs/`.**
+- [x] **1.2 — Create external per-platform spec tables and social prompt-injection / crisis test fixtures under `engine/specs/`.**
   - Files: `engine/specs/platforms.json`, `engine/specs/injection-fixtures.json`.
   - Author `engine/specs/platforms.json` with a versioned schema (`schemaVersion: 1`) containing deterministic spec records for `x`, `linkedin`, `bluesky`, `threads`, `mastodon`, `reddit`, `hn`, and `youtube`:
     - Exact character/grapheme limits (post, thread item, bio/title where applicable, fold-line preview length, URL character weighting such as X `t.co` 23-char length).
