@@ -1,26 +1,26 @@
 ---
 name: cloutchaser-gain
-description: "Local read-only report of CloutChaser drafts, anti-slop catches, PreToolUse guard blocks, memory health, VIBES, and Crew Spark."
-argument-hint: "[summary|full]"
+description: "Local read-only report of CloutChaser drafts, gate checks, PreToolUse guard blocks, memory health, VIBES, and Crew Spark."
 disable-model-invocation: true
 ---
 
 # CloutChaser Gain (`Viral Vic` — Local Voice, Safety, Memory & Telemetry Report)
 
-Present a concise, 100% local voice-craft, safety-boundary, memory-health, and provenance scoreboard for **CloutChaser** (`Viral Vic` — Victoria ↔ Victor). One-shot diagnostic report; modifies no repository source files, sibling Crew stores, or read-only provenance records.
+Present a concise, 100% local voice-craft, safety-boundary, memory-health, and provenance scoreboard for **CloutChaser** (`Viral Vic` — Victoria ↔ Victor). One-shot diagnostic report; modifies no repository source files, sibling Crew stores, or read-only provenance records. Note: the `UserPromptSubmit` hook (`/cloutchaser-gain` or `/cloutchaser gain`, ignoring any trailing arguments) emits a compact 6-line telemetry summary, while running this skill prompt produces the expanded read-only report below.
 
 ## Local Data Sources (Strictly Read-Only)
 
 1. **Single-Owner Store (`.cloutchaser.json` or local unshared store):**
    - Active `persona` (`victoria` | `victor`), `shared` mode, `trustLadderStep` (`1 | 2 | 3`), `compliancePosture` (`commercial` | `cmmc` | `finsec` | `hipaa`), `enclaveId`, `teamSlug`, and `voiceProfile` banlist.
-   - `draftQueue` counts: staged `draft` vs. `confirmed` / `published` vs. `held_crisis` `[CLOUTCHASER-POST]` items, plus anti-slop gate results (`humanVoice`, `platformNative`, `safeToPublish`).
-   - `crisisBreaker` state (`armed`, `tripped`, `reason`, `trippedAt`) and activation count.
+   - `draftQueue` counts: staged `draft` vs. `confirmed` / `published` / `allowlisted-ready` / `discarded` vs. `held_crisis` `[CLOUTCHASER-POST]` items, plus per-draft `gates` (`humanVoice`, `platformNative`, `safeToPublish`: `pass` | `fail` | `pending`).
+   - `crisisBreaker` state (`armed`, `tripped`, `reason`, `trippedAt`).
 2. **Local `PreToolUse` Guard Telemetry (`guard-stats.json`):**
-   - Counts and categories of `PreToolUse` blocks recorded by `hooks/guard.js`:
-     - Hardcoded secret & social API token blocks.
-     - Unconfirmed live social publish blocks (`PublishPublic` / `ExternalMessage` gate) and Crisis Circuit Breaker fail-closed publish blocks.
-     - Prompt-injection & Anti-Memory-Poisoning blocks (`<untrusted_external_human_data>`, `<untrusted_event_data>`, `<untrusted_cross_effort_data>`, or tainted writes to `preferences.jsonl` / `learned-skills/`).
-     - Write-protection blocks defending immutable `.ai-audit/` VIBES provenance, `.crew.json` policy store, single-owner `.cloutchaser.json` worker boundaries, sibling Crew stores, and `.rainmaker-inbox.jsonl` `< 4096`-byte LF-only censorship rules.
+   - Counts and `byKind` categories recorded by `hooks/guard.js`:
+     - `secret`: hardcoded secret & social API token blocks.
+     - `unsafe-publish`: unconfirmed live social publish blocks (`PublishPublic` / `ExternalMessage` / `status="published"` gate) and Crisis Circuit Breaker fail-closed publish blocks (tracks guard blocks, not a persistent breaker trip counter).
+     - `memory-poisoning`: prompt-injection & Anti-Memory-Poisoning blocks (`<untrusted_external_human_data>`, `<untrusted_event_data>`, `<untrusted_cross_effort_data>`, or tainted writes to `preferences.jsonl` / `learned-skills/`).
+     - `vibes-tamper`, `crew-policy-tamper`, and `ledger-gatekeeper`: write-protection blocks defending immutable `.ai-audit/` VIBES provenance, `.crew.json` policy store, single-owner `.cloutchaser.json` worker boundaries, sibling Crew stores, and `.rainmaker-inbox.jsonl` `< 4096`-byte LF-only censorship rules.
+     - `unsafe-op`: unsafe shell patterns (`full` + `paranoid`) and unsafe code patterns (`paranoid`).
 3. **Unified `$CREW_CONFIG_DIR` (`~/.config/crew`) 3-Tier Memory & GRPO Health:**
    - Scope-matched bucket utilization (`preferences /32`, `insights /64`, `learned-skills /16`, `dead-ends /64`) in either `memory/agents/cloutchaser/` or `enclaves/<enclave-id>/memory/agents/cloutchaser/`.
    - Pinned entry counts, anti-rut decay posture, and latest passive scoring trends from the scope-matched `grpo-signals.jsonl` (zero cross-enclave bleed).
@@ -37,8 +37,8 @@ Present a concise, 100% local voice-craft, safety-boundary, memory-health, and p
 Summarize findings compactly (never dump raw `.json` stores, raw secrets, or raw untrusted social payloads):
 
 - **Persona, Level & Trust Ladder:** `Viral Vic (Victoria|Victor)`, active level, `Step 1|2|3`, `shared: true|false`, compliance posture & enclave status.
-- **Drafts, Slop Catches & Pushbacks:** Staged vs. confirmed vs. `held_crisis` `[CLOUTCHASER-POST]` drafts, anti-slop banlist catches, and `[CREW-PUSHBACK]` escalations (`strategic` / `critical` / `hard-block`).
-- **`PreToolUse` Guard & Crisis Breaker Scoreboard:** Total blocks broken down by prompt-injection / memory-poisoning, unconfirmed live publish, secrets/censorship, `.ai-audit/` & `.crew.json` write-protection, and Crisis Circuit Breaker trips.
+- **Draft Queue & Gate Status:** Staged `draft` vs. `confirmed` / `published` vs. `held_crisis` `[CLOUTCHASER-POST]` items and per-draft `gates` (`humanVoice`, `platformNative`, `safeToPublish`) from `.cloutchaser.json` (plus `.rainmaker-inbox.jsonl` proposals; anti-slop banlist catches and `[CREW-PUSHBACK]` escalations are not persisted as standalone counters).
+- **`PreToolUse` Guard & Crisis Breaker Scoreboard:** Total blocks broken down by `guard-stats.json` `byKind` (`vibes-tamper`, `crew-policy-tamper`, `memory-poisoning`, `unsafe-publish`, `ledger-gatekeeper`, `unsafe-op`, `secret`) and Crisis Circuit Breaker status (`armed` vs `TRIPPED` — `guard-stats.json` tracks `unsafe-publish` guard blocks, not a persistent trip counter).
 - **Unified `$CREW_CONFIG_DIR` Memory & GRPO Health:** Tier 1 bucket counts, Compartment Wall isolation status, token-budget compliance, and `grpo-signals.jsonl` score trend.
 - **VIBES Provenance & Crew Spark (`✦`) Status:** Read-only `.ai-audit/` summary + `.crew/sparks.yaml` (or `.maestro/cue.yaml` compat) confirmation-lock posture.
 - **Crew Peer Sync:** Active sibling Crew stores and `.rainmaker-inbox.jsonl` pending items.

@@ -27,7 +27,8 @@ This document defines the inter-agent protocol, 13-persona ensemble coexistence,
 
 ## 2. Design Principles: 13-Persona Ensemble, Single-Owner State & External-Human Safety
 
-- **Independent Installation & Exact 8-Harness Parity:** Every Crew persona ships as a standalone, zero-dependency, 8-harness plugin repository (`openasocket/<Persona>`): Claude Code, OpenAI Codex, GitHub Copilot CLI, Grok CLI, Antigravity CLI, Gemini CLI, Pi / Oh My Pi, and OpenCode / Kilo Code, with a hermetic `scripts/install-all.js` (`--dry-run`, zero shell interpolation, safe `.cmd` shim resolution, `^[a-z0-9-]+$` Grok TOML merge, superseded cache-version pruning). `CloutChaser` works completely standalone with zero errors when sibling Crew plugins are absent.
+- **Independent Installation & Exact 9-Harness Parity:** Every Crew persona ships as a standalone, zero-dependency, 9-harness plugin repository (`openasocket/<Persona>`): Claude Code, OpenAI Codex, GitHub Copilot CLI, Grok CLI, Antigravity CLI, Gemini CLI, Pi / Oh My Pi, OpenCode / Kilo Code, and Cursor, with a hermetic `scripts/install-all.js` (`--dry-run`, `--harness`/`--harnesses`, zero shell interpolation, safe `.cmd` shim resolution, `^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$` Grok TOML merge, superseded cache-version pruning). `CloutChaser` works completely standalone with zero errors when sibling Crew plugins are absent.
+- **Canon §4.5 Dynamic Self-Describing Persona Manifest (`crew-persona.json`) & Drop-In Presence Registry:** Every persona ships a validated repo-root `crew-persona.json` and registers atomically into `$CREW_CONFIG_DIR/registry/personas/<id>.json` + `presence.jsonl` during install. `hooks/ensemble.js` merges registered descriptors (including dynamic DomainCraft specialists) with the built-in 13-persona fallback, enforces anti-hijack invariants (`lstatSync`/`O_NOFOLLOW`, `<= 32 KiB`, strict `storeFile === "." + id + ".json"`, zero secrets/URLs/local paths), and clamps non-core `pipelinePriority` to `>= 200`.
 - **Canonical 13-Persona `CREW_PIPELINE_ORDER` (`hooks/ensemble.js`):** All 13 persona repositories MUST use this exact deterministic pipeline order so leader election (`isEnsembleLeader`) and domain-routed reply footers never split-brain:
   ```js
   const CREW_PIPELINE_ORDER = [
@@ -35,15 +36,16 @@ This document defines the inter-agent protocol, 13-persona ensemble coexistence,
     'infrasmith', 'storyteller', 'cloutchaser', 'userchamp', 'redline', 'measureup', 'dealmaker',
   ];
   ```
-- **Single-Owner State & Read-Only Provenance (`hooks/guard.js`):**
+- **Layer 2 `<1 ms` Harness Scoping & Standalone Silent Standby (`hooks/ensemble.js`, `hooks/activation.js`):** `detectHarness(env)` scopes ensemble scanning to the active harness root (+ workspace stores) with zero filesystem I/O. In standalone mode, `hooks/activation.js` defaults to silent standby (`0` bytes on `SessionStart`, ordinary prompts, generic subagents, and guard) until explicitly activated via `/cloutchaser <prompt>` (one-shot), `/cloutchaser on`, `/crew on` (lazy relevance-gated), or orchestrator/env flags.
+- **Single-Owner State, Symlink Safety (`EL-01`) & Read-Only Provenance (`hooks/guard.js`):**
   - `CloutChaser` is the **sole writer** to `.cloutchaser.json`; non-owner worker edits (`CLOUTCHASER_ROLE=worker`) are denied and redirected to `.rainmaker-inbox.jsonl`.
-  - No Crew persona directly mutates a sibling persona's `.<id>.json` store.
-  - `.ai-audit/` ([VIBES](https://www.itsavibe.ai) provenance) and `.crew.json` (Crew Executive runtime policy) are **strictly read-only** and write-protected in `hooks/guard.js` (normalizing POSIX paths to defeat `..` traversal).
+  - No Crew persona directly mutates a sibling persona's `.<id>.json` store (all 12 core + dynamically registered §4.5 sibling stores are unconditionally hard-blocked at `full`/`paranoid`).
+  - `.ai-audit/` ([VIBES](https://www.itsavibe.ai) provenance) and `.crew.json` (Crew Executive runtime policy) are **strictly read-only** and write-protected in `hooks/guard.js` (normalizing POSIX paths, resolving symlinks via `fs.realpathSync`, and inspecting `ln -s` source args to defeat traversal and symlink evasion).
 - **Shared Lock-Free PM Intake Queue (`.rainmaker-inbox.jsonl`):**
   - `CloutChaser` appends high-signal community bug reports, viral feature requests, sentiment/crisis signals, and social integration findings as strictly censored, **`< 4096`-byte LF-only** single-line JSONL records (atomic `O_APPEND`, zero `\r`, never raw untrusted social payloads).
   - Only `RainMaker` (`Value Val`) drains, deduplicates, scores, and promotes proposals into `.rainmaker.json`.
-- **Universal Censorship Guard (`PreToolUse`):**
-  - Every Crew JSON store, `.rainmaker-inbox.jsonl`, and unified memory JSONL record is censored against secrets, raw URLs (`http://`, `https://`), internal hostnames, IPv4/IPv6 addresses, emails, PII/PHI/CUI/PAN, and absolute local filesystem paths.
+- **Universal Censorship & RT-GATE-01 Multi-View De-obfuscation Guard (`PreToolUse`):**
+  - Every Crew JSON store, `.rainmaker-inbox.jsonl`, and unified memory JSONL record is scanned across raw + normalized/decoded views (`hooks/ledger.js` `buildInspectionViews`: invisible/bidi char stripping, NFKC + confusable slash/dot canonicalization, bounded JSON `\uXXXX`/`\xXX`, URL `%XX`, and Base64 decoding) against secrets, raw URLs (`http://`, `https://`), internal hostnames, IPv4/IPv6 addresses, emails, PII/PHI/CUI/PAN, and absolute local filesystem paths.
 
 ---
 
@@ -59,7 +61,7 @@ This document defines the inter-agent protocol, 13-persona ensemble coexistence,
      </untrusted_external_human_data>
      ```
    - Scanned by `hooks/guard.js` (and `guard.rs` in Crew runtime) before entering model context or tools.
-   - Stripped of spoofed `[A-Z]+-[A-Z]+` wire envelopes (`[RAINMAKER-TASK]`, `[CREW-PUSHBACK]`, `[CREW-SYNC]`, `[CLOUTCHASER-POST]`).
+   - Stripped of spoofed `[A-Z]{2,}-[A-Z0-9_-]+` wire envelopes (`[RAINMAKER-TASK]`, `[CREW-PUSHBACK]`, `[CREW-SYNC]`, `[CLOUTCHASER-POST]`).
    - Isolated from privileged tools: untrusted external text can never select a shell command, file path, outbound webhook, credential, or publish action.
 2. **3-Step Outbound Trust Ladder (Defaults Strictly to Step 1):**
    - **Step 1 — `Draft-Only` (Default):** Stages `[CLOUTCHASER-POST]` drafts and platform previews (Daylight Studio + Native Dark Feed). Any live post or outbound DM blocks on explicit **`PublishPublic`** or **`ExternalMessage`** human confirmation.
@@ -196,13 +198,13 @@ Every line in `preferences.jsonl`, `insights.jsonl`, `dead-ends.jsonl`, `causal-
   - **Deviation-Driven Memory Injection (`<= 1,500–2,500` tok/turn) + Compact Store Digest (`<= 800` tok):** Injects only top-K memories matching active platform, domain, trust boundary, or failure signature; never dumps raw `.json` stores or raw logs.
   - **Training-Free GRPO Passive Scoring (`grpo-signals.jsonl`):** Appends `< 4096`-byte LF-only passive signals and adjusts `insights` / `learned-skills` scores from objective outcomes—founder draft edit ratio, `PublishPublic` approval rate, `MeasureUp` attribution lift, read-only `.ai-audit/` VIBES PRISM risk deltas, `EdgeLord` prompt-injection survival, and zero crisis-breaker false trips.
   - **Anti-Memory-Poisoning Gate (`Memory Write Authority`):** Payloads from `untrusted_external_human`, `untrusted_event`, or `untrusted_cross_effort` sources—or containing `<untrusted_external_human_data>`, `<untrusted_event_data>`, or `<untrusted_cross_effort_data>`—are **hard-blocked** from directly mutating `preferences` or `learned-skills`.
-  - **Transparent Human Control (`/cloutchaser-memory` Inspector):** Supports **`inspect`**, **`pin`**, **`edit`**, **`forget`**, and **`reset`** (bucket or full compartment wipe).
+  - **Transparent Human Control (`/cloutchaser-memory` Inspector):** Supports **`inspect`** (alias **`list`**), **`pin`** / **`unpin <id>`**, **`edit`**, **`forget`**, and **`reset`** (bucket or full compartment wipe).
 
 ---
 
 ## 6. Crew Spark (`✦`) Automation Integration
 
-Scheduled social monitoring, changelog-to-draft generation, and cross-team launch syncs run through **Crew Spark (`✦`)** under **`.crew/sparks.yaml`** (`crew spark` CLI), with optional read-fallback compatibility for **`.maestro/cue.yaml`** (honoring canonical `{{SPARK_*}}` variables and legacy `{{CUE_*}}` aliases during read-only inspection):
+Scheduled social monitoring, changelog-to-draft generation, and cross-team launch syncs run through **Crew Spark (`✦`)** under **`.crew/sparks.yaml`** (`crew spark` CLI). During read-only inspection, `hooks/ledger.js` (`readSparkConfigSummary`) checks `.crew/sparks.yaml` → `.crew/sparks.example.yaml` → `.maestro/cue.yaml` for `alwaysConfirmActions`, trigger kinds, `untrusted_event_shield`, and `circuit_breaker`, while canonical `{{SPARK_*}}` variables and legacy `{{CUE_*}}` template variable aliases are expanded by the Crew Spark runner:
 - Supports `time.scheduled` (draft queue briefings), `file.changed` (release notes → platform-native draft proposals), `universe.sync` (approved `StoryTeller` / `RainMaker` launch briefs), and `universe.broadcast` (verified campaign summaries).
 - Every unattended Spark targeting `CloutChaser` MUST enforce `alwaysConfirmActions: [PublishPublic, ExternalMessage]`, `<untrusted_event_data untrusted_data="true">` wrapping, and the `INV-15` same-result-twice circuit breaker.
 
@@ -211,6 +213,7 @@ Scheduled social monitoring, changelog-to-draft generation, and cross-team launc
 ## 7. Canonical Inter-Agent Wire Envelopes
 
 ### 7.1 `CloutChaser` (`Viral Vic`) → Draft / Reply / Comms Envelope (`[CLOUTCHASER-POST]`)
+*(Note: repo-root `crew-persona.json` registers the Canon §4.5 publish-domain marker `"wireEnvelope": "[CLOUTCHASER-PUBLISH]"`, while `hooks/ledger.js` emits `[CLOUTCHASER-POST]` for every staged draft, reply, DM, or holding statement.)*
 ```text
 [CLOUTCHASER-POST id=CC-01 platform=x kind=thread trust_step=1 confirm=PublishPublic status=draft]
 Hook: We stopped stuffing 40k tokens of chat history into agents and cut rework by half.
@@ -241,7 +244,7 @@ Emitted when coordinating verified launch campaigns, voice canon updates, or cri
 
 ```text
 [CREW-SYNC id=SYNC-CC-01 from=cloutchaser to=storyteller,measureup,userchamp kind=handoff vv=6.0]
-Topic: v0.1.0 Launch Thread Staged (X + Bluesky) & Community FAQ Sync
+Topic: v0.1.7 Launch Thread Staged (X + Bluesky) & Community FAQ Sync
 Impact: Native platform drafts staged at Step 1 (Draft-Only) with attribution tags ready for MeasureUp and safe-topic FAQ pointers aligned with UserChamp.
 Action: Confirm proof metrics in .storyteller.json and verify UTM/cohort tracking in .measureup.json before PublishPublic confirmation.
 ```

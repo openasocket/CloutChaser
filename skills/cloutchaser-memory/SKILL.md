@@ -1,7 +1,7 @@
 ---
 name: cloutchaser-memory
 description: "Inspect, pin, edit, forget, or reset CloutChaser $CREW_CONFIG_DIR 3-tier memory, GRPO signals, and enclave compartment isolation."
-argument-hint: "[inspect|pin <id>|edit <id> <summary>|forget <id>|reset [bucket]]"
+argument-hint: "[inspect|list|pin <id>|unpin <id>|edit <id> <summary>|forget <id>|reset [bucket]]"
 disable-model-invocation: true
 ---
 
@@ -40,11 +40,11 @@ All three tiers isolate strictly inside **`$CREW_CONFIG_DIR/enclaves/<enclave-id
 
 Invoke via `/cloutchaser-memory <verb> ...` or `/cloutchaser memory <verb> ...`:
 
-1. **`inspect` (alias `list`):** Show active scope (`commercial` vs. `enclaves/<enclave-id>`), bucket counts vs. caps (`preferences /32`, `insights /64`, `learned-skills /16`, `dead-ends /64`), pinned records, effective confidence after anti-rut decay, recent Tier 3 `grpo-signals.jsonl` entries, and current turn-injection token footprint.
-2. **`pin <id>`:** Mark an entry `pinned: true` so it is immune from anti-rut staleness decay and LRU eviction (e.g., permanent founder voice rules or non-negotiable banlists).
+1. **`inspect` (alias `list`):** Show active scope (`commercial` vs. `enclave:<enclave-id>`, stored under `enclaves/<enclave-id>/`), bucket counts vs. caps (`preferences /32`, `insights /64`, `learned-skills /16`, `dead-ends /64`, plus `causal-graph` and `grpo-signals` counts), pinned records, effective confidence after anti-rut decay, and up to 12 Tier 1 entries in hook output (with `recentGrpoSignals` returned by `inspectMemories()`; the `<= 2,500`-token turn-injection budget is enforced separately by `selectMemoriesForTurn()`).
+2. **`pin <id>` / `unpin <id>`:** Mark an entry `pinned: true` (or `pinned: false` via `unpin <id>`) so pinned records are immune from anti-rut staleness decay and capacity eviction (ranked by decayed confidence + `grpoScore`) across Tier 1 buckets (e.g., permanent founder voice rules or non-negotiable banlists).
 3. **`edit <id> <summary>`:** Update a record's censored summary/metadata directly under human authority (`sourceTrust: "verified_human"`), refreshing `lastConfirmedIso` while re-validating censorship and the `< 4096`-byte LF-only envelope.
 4. **`forget <id>`:** Remove a single stale, noisy, or superseded memory entry cleanly by ID across Tier 1 buckets without disturbing sibling entries.
-5. **`reset [bucket]`:** Wipe a single Tier 1 bucket (`preferences`, `insights`, `learned-skills`, `dead-ends`) or reset the active scope compartment cleanly (never crossing the Hard Compliance Compartment Wall into another enclave).
+5. **`reset [bucket]`:** Wipe a single bucket (`preferences`, `insights`, `learned-skills`, `dead-ends`, `causal-graph`, or `grpo-signals`), or pass `all` / omit `[bucket]` to wipe all 4 Tier 1 buckets plus `grpo-signals` in the active scope compartment while preserving Tier 2 `canon-truth.json` and `causal-graph.jsonl` (never crossing the Hard Compliance Compartment Wall into another enclave).
 
 ## Unified `< 4096`-Byte LF-Only JSONL Record Envelope
 
@@ -53,7 +53,7 @@ Every line in `preferences.jsonl`, `insights.jsonl`, `dead-ends.jsonl`, `causal-
 - **LF-only** (`\n` terminator, zero `\r` CRLF).
 - **Censorship-clean:** zero secrets/tokens, raw URLs (`http://`, `https://`), internal hostnames, IPv4/IPv6 addresses, emails, absolute local paths, or unapproved PII/PHI/CUI/PAN.
 - Canonical envelope fields:
-  `{ id, personaId: "cloutchaser", bucket, scope, trustTier, classification, confidence, grpoScore, supersedes, createdAtIso, lastConfirmedIso, summary, tags }` plus bucket specifics (`pinned`, `lastUsedAt` for `preferences`; `domain`, `context`, `hypothesis`, `action`, `verifiedOutcome` for `insights`; `failureHash` for `dead-ends`).
+  `{ id, personaId: "cloutchaser", bucket, scope, trustTier, classification, confidence, grpoScore, supersedes, createdAtIso, lastConfirmedIso, summary, tags }` plus bucket specifics (`pinned` across all 4 Tier 1 buckets; `lastUsedAt` for `preferences`; `domain`, `context`, `hypothesis`, `action`, `verifiedOutcome` for `insights`; `slug` for `learned-skills`; `failureHash`, `occurrences` for `dead-ends`).
 
 ## Deviation-Driven Injection Budget, GRPO Passive Scoring & Anti-Memory-Poisoning
 

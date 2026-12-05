@@ -1,8 +1,10 @@
 # Crew Spark (✦) Automation Template for CloutChaser (Viral Vic — Victoria / Victor)
 # Copy to `.crew/sparks.yaml` and run with `crew spark`.
-# Note: Read-only inspection in `hooks/ledger.js` also supports optional read-fallback
-# compatibility for legacy `.maestro/cue.yaml` files and `{{CUE_*}}` template aliases
-# alongside canonical `{{SPARK_*}}` variables.
+# Note: Read-only inspection in `hooks/ledger.js` falls back to `.maestro/cue.yaml`
+# when `.crew/sparks.yaml` and `.crew/sparks.example.yaml` are absent (checking
+# `alwaysConfirmActions`, trigger kinds, `untrusted_event_shield`, and `circuit_breaker`).
+# Template variable expansion (`{{SPARK_*}}` and legacy `{{CUE_*}}` aliases) is handled
+# by the `crew spark` runner.
 
 version: 1
 pipeline_name: cloutchaser-social-spark
