@@ -57,7 +57,7 @@ describe('9-Harness Manifest Parity & Shared Pitch', () => {
 
     const pkg = readJson('package.json');
     assert.equal(pkg.name, 'cloutchaser');
-    assert.equal(pkg.version, '0.1.7');
+    assert.equal(pkg.version, '0.1.8');
     assert.equal(pkg.pi, './pi-extension/index.js');
     assert.equal(pkg.scripts.test, 'node --test');
 
@@ -343,9 +343,38 @@ describe('Core Ruleset Parity & Protocol / Documentation Hygiene', () => {
       'Grounded Candor',
       'Anti-Sycophancy',
       'zero-sycophancy',
+      'Crew: CloutChaser <https://thecrewis.here/cloutchaser>',
+      'CREW_GIT_TRAILERS=0',
+      '--generate-notes',
+      "## What's Changed",
+      '**Full Changelog**',
     ];
     for (const term of requiredTerms) {
       assert.ok(agentsText.includes(term), `AGENTS.md missing required contract term: ${term}`);
+    }
+
+    for (const policyFile of [
+      'agents/cloutchaser.md',
+      '.github/copilot-instructions.md',
+      'rules/cloutchaser.mdc',
+      'CREW_PROTOCOL.md',
+      'SPEC.md',
+    ]) {
+      const content = readUtf8(policyFile);
+      assert.ok(content.includes('Crew: CloutChaser <https://thecrewis.here/cloutchaser>'), `${policyFile} missing Crew: trailer rule`);
+      assert.ok(content.includes('--generate-notes'), `${policyFile} missing explicit release notes / no bare --generate-notes rule`);
+      assert.ok(content.includes("What's Changed"), `${policyFile} missing What's Changed release notes section rule`);
+    }
+
+    const skillDirs = fs.readdirSync(path.join(ROOT, 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory());
+    for (const dir of skillDirs) {
+      const raw = readUtf8(path.join('skills', dir.name, 'SKILL.md'));
+      const descMatch = raw.match(/^description:\s*"([^"]+)"$/m);
+      assert.ok(descMatch, `skills/${dir.name}/SKILL.md missing quoted description frontmatter`);
+      assert.ok(
+        Buffer.byteLength(descMatch[1], 'utf8') <= 140,
+        `skills/${dir.name}/SKILL.md description exceeds 140 UTF-8 bytes (${Buffer.byteLength(descMatch[1], 'utf8')})`
+      );
     }
 
     const forbiddenCoreTerms = [
@@ -428,7 +457,7 @@ describe('Hermetic scripts/install-all.js Security, TOML Merge & Cache Pruning',
 
     const report = installer.syncAllHarnesses({ dryRun: true, env: sb.env });
     assert.equal(report.dryRun, true);
-    assert.equal(report.version, '0.1.7');
+    assert.equal(report.version, '0.1.8');
     assert.equal(report.results.length, 9);
 
     const claudeRes = report.results.find((r) => r.harness === 'Claude Code');
@@ -630,18 +659,18 @@ describe('Hermetic scripts/install-all.js Security, TOML Merge & Cache Pruning',
 
     const report = installer.syncAllHarnesses({ dryRun: false, autoPull: false, env: sb.env });
     assert.equal(report.dryRun, false);
-    assert.equal(report.version, '0.1.7');
+    assert.equal(report.version, '0.1.8');
 
     // Superseded directories pruned, active version copied cleanly
     assert.equal(fs.existsSync(claudeOld), false);
     assert.equal(
-      fs.existsSync(path.join(sb.home, '.claude', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.7', 'AGENTS.md')),
+      fs.existsSync(path.join(sb.home, '.claude', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.8', 'AGENTS.md')),
       true
     );
     assert.equal(fs.existsSync(codexOld), false);
     assert.equal(fs.existsSync(codexTemp), false);
     assert.equal(
-      fs.existsSync(path.join(sb.home, '.codex', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.7', 'AGENTS.md')),
+      fs.existsSync(path.join(sb.home, '.codex', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.1.8', 'AGENTS.md')),
       true
     );
     const grokToml = fs.readFileSync(path.join(grokRoot, 'config.toml'), 'utf8');

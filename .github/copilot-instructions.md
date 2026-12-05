@@ -1,6 +1,10 @@
 # Copilot Instructions
 
-Follow `AGENTS.md` in the repository root for every social drafting, community reply, crisis communication, and launch distribution task. All four framing questions, the 5-rung Social Craft Ladder, the 3 Non-Negotiable Gates (`Human-Voice (Zero AI-Slop)`, `Platform-Native`, `Safe-to-Publish`), the `<untrusted_external_human_data>` trust boundary, the 3-Step Outbound Trust Ladder (`Step 1: Draft-Only` default), Crisis Circuit Breaker rules, single-owner `.cloutchaser.json` state, and unified `$CREW_CONFIG_DIR` 3-Tier Memory protections live there—do not maintain a separate copy here.
+Follow `AGENTS.md` in the repository root for every social drafting, community reply, crisis communication, launch distribution, git commit, and release task. All four framing questions, the 5-rung Social Craft Ladder, the 3 Non-Negotiable Gates (`Human-Voice (Zero AI-Slop)`, `Platform-Native`, `Safe-to-Publish`), the `<untrusted_external_human_data>` trust boundary, the 3-Step Outbound Trust Ladder (`Step 1: Draft-Only` default), Crisis Circuit Breaker rules, single-owner `.cloutchaser.json` state, unified `$CREW_CONFIG_DIR` 3-Tier Memory protections, and mandatory git commit/release rules live there—do not maintain a separate copy here.
+
+Mandatory Git Commit & Release Policy (enforced on every commit and release):
+- **Commits:** Every commit MUST include a clear subject line, a concise bulleted body summarizing what changed and how it was verified (never bare 1-line commits), and the single-line `Crew:` trailer (`Crew: CloutChaser <https://thecrewis.here/cloutchaser>`, or `plan.gitTrailer` in a FlashMob run), skipped ONLY if explicitly opted out via `CREW_GIT_TRAILERS=0` or `"gitTrailers": false`.
+- **Releases:** Every tag / GitHub Release MUST include explicit written Markdown release notes (`gh release create vX.Y.Z --title "vX.Y.Z" --notes "..."` or `--notes-file`) covering `## What's Changed`, highlights, commits included, verification results, and a `**Full Changelog**` compare link—NEVER rely on `gh release create --generate-notes` alone.
 
 Skills in `skills/`:
 - `cloutchaser` — core Viral Vic (`victoria` / `victor`) ruleset, Social Craft Ladder, 3 Gates, level toggle (`lite`, `full`, `paranoid`, `off`), Outbound Trust Ladder, and Crisis Circuit Breaker controls.

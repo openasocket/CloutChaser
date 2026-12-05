@@ -28,7 +28,7 @@ CloutChaser/
 ├── LICENSE                          # MIT License
 ├── crew-persona.json                # Canon §4.5 self-describing persona manifest (id, pipelinePriority, storeFile, installerTargets)
 ├── .cloutchaser.json                # Sanitized single-owner repo-local CloutChaser store (shared: true by default)
-├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.1.7")
+├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.1.8")
 ├── plugin.json                      # Root plugin manifest ("skills": "./skills", "agents": "./agents", NO hooks key)
 ├── gemini-extension.json            # Gemini CLI extension manifest (contextFileName: "AGENTS.md")
 ├── favicon.ico                      # Root multi-resolution ICO (16/32/48/64/128/256px)
@@ -283,3 +283,4 @@ Scheduled draft briefings and cross-team launch listeners are configured under *
 5. `.cloutchaser.json` passes `checkCloutchaserJson` cleanly with zero secrets, URLs, PII, or regulated markings.
 6. Every tracked file in the repository contains **zero** absolute local filesystem paths and **zero** legacy non-Spark cue branding.
 7. All **36 deterministically generated assets (+ 7 illustrated PNGs = 43 total)** under `assets/` and root `favicon.ico` carry valid `<svg`, PNG (`89 50 4e 47`), or ICO (`00 00 01 00`) headers.
+8. Every commit enforces a clear subject + concise bulleted body (changes & verification; never bare 1-line commits) + single-line `Crew:` trailer (`Crew: CloutChaser <https://thecrewis.here/cloutchaser>` or `plan.gitTrailer` in FlashMob, skipped ONLY if `CREW_GIT_TRAILERS=0` or `"gitTrailers": false`), and every tag / GitHub Release publishes explicit written Markdown release notes (`gh release create vX.Y.Z --title "vX.Y.Z" --notes` / `--notes-file` with `## What's Changed`, highlights, commits, verification, and `**Full Changelog**` compare link—NEVER bare `--generate-notes`).
