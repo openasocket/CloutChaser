@@ -72,6 +72,7 @@ describe('9-Harness Manifest Parity & Shared Pitch', () => {
 
     const claudePlugin = readJson('.claude-plugin/plugin.json');
     assert.equal(claudePlugin.name, 'cloutchaser');
+    assert.equal(claudePlugin.version, pkg.version);
     assert.deepEqual(claudePlugin.hooks, ['./hooks/claude-hooks.json']);
 
     const claudeMarketplace = readJson('.claude-plugin/marketplace.json');
@@ -82,11 +83,13 @@ describe('9-Harness Manifest Parity & Shared Pitch', () => {
 
     const codexPlugin = readJson('.codex-plugin/plugin.json');
     assert.equal(codexPlugin.name, 'cloutchaser');
+    assert.equal(codexPlugin.version, pkg.version);
     assert.equal(codexPlugin.skills, './skills/');
     assert.equal('hooks' in codexPlugin, false, '.codex-plugin/plugin.json must omit dead hooks field');
 
     const githubPlugin = readJson('.github/plugin/plugin.json');
     assert.equal(githubPlugin.name, 'cloutchaser');
+    assert.equal(githubPlugin.version, pkg.version);
     assert.equal(githubPlugin.skills, 'skills/');
     assert.equal('hooks' in githubPlugin, false, '.github/plugin/plugin.json must not contain a hooks key');
 
@@ -113,7 +116,19 @@ describe('9-Harness Manifest Parity & Shared Pitch', () => {
 
     const geminiExt = readJson('gemini-extension.json');
     assert.equal(geminiExt.name, 'cloutchaser');
+    assert.equal(geminiExt.version, pkg.version);
     assert.equal(geminiExt.contextFileName, 'AGENTS.md');
+
+    const cursorPlugin = readJson('.cursor-plugin/plugin.json');
+    assert.equal(cursorPlugin.version, pkg.version);
+    const cursorMarketplace = readJson('.cursor-plugin/marketplace.json');
+    assert.equal(cursorMarketplace.metadata.version, pkg.version);
+    const personaManifest = readJson('crew-persona.json');
+    assert.equal(personaManifest.version, pkg.version);
+    assert.ok(
+      readUtf8('README.md').includes(`version-v${pkg.version}`),
+      `README.md version badge must match package.json version v${pkg.version}`
+    );
 
     const piPkg = readJson('pi-extension/package.json');
     assert.equal(piPkg.type, 'module');

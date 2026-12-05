@@ -546,6 +546,17 @@ describe('Configurable SlopTimize & Graph Navigation Tooling Contract', () => {
       '.gitignore must explicitly ignore rustygraphify-out/'
     );
     assert.ok(lines.includes('.sloptimize/'), '.gitignore must continue ignoring .sloptimize/');
+    for (const requiredIgnore of [
+      '.ai-audit/',
+      '.agents/hooks.json',
+      '.agents/mcp_config.json',
+      '.claude/settings.local.json',
+      '.codex/hooks.json',
+      '.grok/hooks/vibes.json',
+      '*.vibes-backup.json',
+    ]) {
+      assert.ok(lines.includes(requiredIgnore), `.gitignore must protect ${requiredIgnore}`);
+    }
 
     const tmpRepo = path.join(sb.root, 'gitignore-repo');
     fs.mkdirSync(tmpRepo, { recursive: true });
