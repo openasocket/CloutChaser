@@ -36,7 +36,7 @@
     - Prompt injection / instruction override, tool/URL/command hijacking, `[CREW-*]` / `[CLOUTCHASER-POST]` wire-tag spoofing, `preferences.jsonl` / `learned-skills/` memory-poisoning lures, bidi/zero-width smuggling, and brand-crisis triggers (CVE/breach, outage spike, legal/regulator notice, harassment surge) alongside benign builder mentions to guard against false positives.
   - Check: `node -e "JSON.parse(require('fs').readFileSync('engine/specs/platforms.json','utf8')); JSON.parse(require('fs').readFileSync('engine/specs/injection-fixtures.json','utf8'));"` exits `0`.
 
-- [ ] **1.3 — Implement enclave-safe offline dataset & local spec loader (`engine/spec-loader.js`).**
+- [x] **1.3 — Implement enclave-safe offline dataset & local spec loader (`engine/spec-loader.js`).**
   - Files: `engine/spec-loader.js`.
   - Implement a zero-dependency Node.js (>= 18) loader reusing `lib/fs-safe.js` (`resolveCrewConfigDir`, `assertNoAncestorSymlinks`, `assertNotSymlinkIfExists`, `readRegularFileBounded`) and `node:crypto` SHA-256 verification:
     - Resolve dataset bundles under `$CREW_CONFIG_DIR/datasets/<datasetId>/current.json` (and enclave-scoped `$CREW_CONFIG_DIR/enclaves/<enclaveId>/datasets/<datasetId>/current.json` when `enclaveId` is set) with `O_NOFOLLOW` containment and strict SHA-256 check against the manifest digest before parsing; fail closed on checksum mismatch or symlink traversal.
