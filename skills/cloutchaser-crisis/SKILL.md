@@ -1,7 +1,7 @@
 ---
 name: cloutchaser-crisis
 description: "Crisis Circuit Breaker & incident comms: hold drafts (held_crisis), revert to Step 1 Draft-Only, hard-block escalation, holding copy."
-argument-hint: "[status|trip <reason>|clear|draft]"
+argument-hint: "[status|trip <reason>|clear]"
 disable-model-invocation: true
 ---
 
@@ -62,7 +62,7 @@ If the incident reveals a product bug or operational gap for product triage, app
 
 ## Calm, Factual Holding-Statement Templates (`Step 1: Draft-Only`)
 
-Rules for every crisis draft:
+These templates are drafting workflow guides used after tripping the breaker (parsed crisis CLI subcommands are strictly `status`, `trip <reason>`, and `clear`; there is no `draft` subcommand). Rules for every crisis draft:
 - State ONLY verified facts confirmed by `InfraSmith` / `RedLine` / Human.
 - Include an explicit UTC timestamp, clear affected scope, current action being taken, and a concrete next-update cadence.
 - Zero hype, zero defensiveness, zero blame-shifting, zero speculative root-cause promises, zero leaked internal paths/hosts/logs/customer PII/enclave markings.

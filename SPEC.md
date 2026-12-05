@@ -2,13 +2,13 @@
 
 ## 1. Goal & Scope
 
-Build **`CloutChaser`** (`openasocket/CloutChaser`), a 100% standalone, zero-dependency (Node `>= 18`), 8-harness AI agent plugin starring **`Viral Vic`** (**Victoria** ↔ **Victor**, default `victoria`), the **Growth Squad — Social Media Manager** pillar of the **13-Character Universal Crew Universe**.
+Build **`CloutChaser`** (`openasocket/CloutChaser`), a 100% standalone, zero-dependency (Node `>= 18`), 9-harness AI agent plugin starring **`Viral Vic`** (**Victoria** ↔ **Victor**, default `victoria`), the **Growth Squad — Social Media Manager** pillar of the **13-Character Universal Crew Universe**.
 
-`CloutChaser` mirrors the exact multi-harness portability and safety architecture of `RainMaker` and the Crew Universe across **Claude Code**, **OpenAI Codex**, **GitHub Copilot CLI**, **Grok CLI**, **Antigravity CLI**, **Gemini CLI**, **Pi / Oh My Pi**, and **OpenCode / Kilo Code**. It pairs founder-voiced, anti-AI-slop social publishing and platform-native feed formatting with hard architectural defenses on the live **external-human trust boundary**: inbound prompt-injection shielding, a **3-Step Outbound Trust Ladder** defaulting strictly to **`Step 1: Draft-Only`**, a fail-closed **Crisis Circuit Breaker**, **Crew Spark (`✦`)** automation, and the unified **`$CREW_CONFIG_DIR` (`~/.config/crew`) 3-Tier Memory** standard.
+`CloutChaser` mirrors the exact multi-harness portability and safety architecture of `RainMaker` and the Crew Universe across **Claude Code**, **OpenAI Codex**, **GitHub Copilot CLI**, **Grok CLI**, **Antigravity CLI**, **Gemini CLI**, **Pi / Oh My Pi**, **OpenCode / Kilo Code**, and **Cursor**. It pairs founder-voiced, anti-AI-slop social publishing and platform-native feed formatting with hard architectural defenses on the live **external-human trust boundary**: inbound prompt-injection shielding, a **3-Step Outbound Trust Ladder** defaulting strictly to **`Step 1: Draft-Only`**, a fail-closed **Crisis Circuit Breaker**, **Crew Spark (`✦`)** automation, and the unified **`$CREW_CONFIG_DIR` (`~/.config/crew`) 3-Tier Memory** standard.
 
 Visual identity follows the **Multi-Theme / Platform-Adaptive** posture (**Daylight Studio** light `#FAF8F5` + **Native Dark Feed** dark `#0B0E1A`) with **Didot `C✦` / `Crew✦`** house typography harmony and distinct Viral Vic accents (**Editorial Rose-Crimson** `#E11D48` and **Broadcast Violet** `#8B5CF6`) across both alter-egos (`victoria` and `victor`).
 
-**Shared Description Pitch (verbatim across all 10 manifest slots + `README.md`):**
+**Shared Description Pitch (verbatim across all 12 manifest description slots + `README.md`):**
 
 ```text
 Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.
@@ -21,57 +21,73 @@ Founder-voiced, platform-native social publishing and community management that 
 ```text
 CloutChaser/
 ├── AGENTS.md                        # <= 110 line core Viral Vic ruleset (byte-identical to skills/cloutchaser/SKILL.md body)
-├── README.md                        # Product documentation, 3 gates, trust ladder, 3-Tier Memory, wire examples, 8-harness install
+├── README.md                        # Product documentation, 3 gates, trust ladder, 3-Tier Memory, wire examples, 9-harness install
+├── INSTALL.md                       # Standalone 9-harness installation, upgrade & uninstall guide
 ├── SPEC.md                          # This engineering specification
 ├── CREW_PROTOCOL.md                 # 13-persona Crew wire protocol, single-owner store, trust boundary & unified 3-Tier Memory spec
 ├── LICENSE                          # MIT License
+├── crew-persona.json                # Canon §4.5 self-describing persona manifest (id, pipelinePriority, storeFile, installerTargets)
 ├── .cloutchaser.json                # Sanitized single-owner repo-local CloutChaser store (shared: true by default)
-├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.1.6")
-├── plugin.json                      # Root plugin manifest (skills: "./skills", NO hooks key)
+├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.1.7")
+├── plugin.json                      # Root plugin manifest ("skills": "./skills", "agents": "./agents", NO hooks key)
 ├── gemini-extension.json            # Gemini CLI extension manifest (contextFileName: "AGENTS.md")
 ├── favicon.ico                      # Root multi-resolution ICO (16/32/48/64/128/256px)
 ├── .claude-plugin/
 │   ├── plugin.json                  # Claude Code plugin manifest (hooks: ["./hooks/claude-hooks.json"])
 │   └── marketplace.json             # Claude Code marketplace descriptor (category: "growth")
 ├── .codex-plugin/
-│   └── plugin.json                  # OpenAI Codex plugin manifest (skills: "./skills/", hooks: "./hooks/claude-hooks.json")
+│   └── plugin.json                  # OpenAI Codex plugin manifest ("skills": "./skills/", NO hooks key)
+├── .cursor-plugin/
+│   ├── plugin.json                  # Cursor plugin manifest (rules, skills, agents, hooks: "./hooks/cursor-hooks.json")
+│   └── marketplace.json             # Cursor marketplace descriptor (source: "./")
 ├── .crew/
 │   └── sparks.example.yaml          # Canonical Crew Spark (✦) automation template (optional .maestro/cue.yaml read-fallback)
 ├── .github/
 │   ├── copilot-instructions.md      # GitHub Copilot instructions pointing to AGENTS.md, 3 Gates, and all 6 skills
-│   └── plugin/plugin.json           # GitHub Copilot CLI plugin manifest (skills: "skills/", NO hooks key)
+│   ├── plugin/plugin.json           # GitHub Copilot CLI plugin manifest (skills: "skills/", NO hooks key)
+│   └── workflows/ci.yml             # Least-privilege CI workflow (permissions: contents: read, Node >=18 test matrix)
 ├── .grok-plugin/
-│   └── marketplace.json             # Grok CLI marketplace manifest (source: "./skills", category: "growth")
+│   └── marketplace.json             # Grok CLI marketplace manifest ("source": "./", category: "growth")
 ├── .opencode/
 │   └── plugins/cloutchaser.mjs      # OpenCode & Kilo Code native plugin (setup + server, 6 skills, bounded context injection)
+├── rules/
+│   └── cloutchaser.mdc              # Cursor lazy agent rule (alwaysApply: false)
 ├── pi-extension/
 │   ├── package.json                 # {"type": "module"}
 │   └── index.js                     # Pi / Oh My Pi live TUI status bar, 9 slash commands & turn-by-turn bounded injection
 ├── agents/
 │   ├── cloutchaser.md               # Full Viral Vic (Victoria / Victor) native subagent
 │   └── cloutchaser-reviewer.md      # Read-only Voice, Feed & Safety Auditor subagent
-├── skills/
-│   ├── plugin.json                  # Skill bundle manifest (skills: ".", NO hooks key)
-│   ├── cloutchaser/SKILL.md         # Core ruleset (verbatim AGENTS.md parity)
-│   ├── cloutchaser-draft/SKILL.md   # Platform-native drafting (X, LinkedIn, Bluesky, Mastodon, Reddit, HN, YouTube/TikTok)
-│   ├── cloutchaser-reply/SKILL.md   # Shielded inbound reply & DM triage (<untrusted_external_human_data>, inbox intake)
-│   ├── cloutchaser-crisis/SKILL.md  # Crisis Circuit Breaker trip/hold/escalation & factual holding statements
-│   ├── cloutchaser-memory/SKILL.md  # Unified $CREW_CONFIG_DIR 3-Tier Memory Inspector (inspect|pin|edit|forget|reset)
-│   └── cloutchaser-gain/SKILL.md    # Local voice, safety, guard, memory/GRPO, read-only VIBES & Crew Spark telemetry
+├── skills/                          # Each skill declares `disable-model-invocation: true` in SKILL.md + `agents/openai.yaml` (`allow_implicit_invocation: false`)
+│   ├── cloutchaser/{SKILL.md,agents/openai.yaml}        # Core ruleset (verbatim AGENTS.md parity)
+│   ├── cloutchaser-draft/{SKILL.md,agents/openai.yaml}  # Platform-native drafting (X, LinkedIn, Bluesky, Mastodon, Reddit, HN, YouTube/TikTok)
+│   ├── cloutchaser-reply/{SKILL.md,agents/openai.yaml}  # Shielded inbound reply & DM triage (<untrusted_external_human_data>, inbox intake)
+│   ├── cloutchaser-crisis/{SKILL.md,agents/openai.yaml} # Crisis Circuit Breaker trip/hold/escalation & factual holding statements
+│   ├── cloutchaser-memory/{SKILL.md,agents/openai.yaml} # Unified $CREW_CONFIG_DIR 3-Tier Memory Inspector (inspect|list|pin|unpin|edit|forget|reset)
+│   └── cloutchaser-gain/{SKILL.md,agents/openai.yaml}   # Local voice, safety, guard, memory/GRPO, read-only VIBES & Crew Spark telemetry
+├── lib/
+│   └── fs-safe.js                   # Fail-closed lstatSync symlink checks, O_NOFOLLOW bounded reads, atomic writes & safe tree copy
 ├── hooks/
 │   ├── claude-hooks.json            # SessionStart, SubagentStart, UserPromptSubmit, PreToolUse (10s timeouts; no hooks/hooks.json)
+│   ├── cursor-hooks.json            # Cursor v1 hooks (sessionStart, subagentStart, beforeSubmitPrompt, preToolUse -> cursor-adapter.js)
+│   ├── cursor-adapter.js            # Shell-free Cursor v1 stdin/stdout bridge (fail-closed exit code 2 on PreToolUse deny)
+│   ├── activation.js                # Standalone silent-standby default, one-shot, /<persona> on, and /crew on lazy activation coordinator
+│   ├── tooling.js                   # Tri-state SlopTimize (`st`) & RustyGraphify graph-navigation policy & lazy prompt loader
 │   ├── lib.js                       # Levels, persona (victoria|victor), sha256 per-session state, $CREW_CONFIG_DIR, telemetry
-│   ├── ensemble.js                  # Exact 13-persona CREW_PIPELINE_ORDER, CREW_STORE_FILES & deterministic leader election
-│   ├── ledger.js                    # .cloutchaser.json store, Trust Ladder, Crisis Breaker, censorship, 3 wire envelopes, inbox
+│   ├── ensemble.js                  # Canon §4.5 dynamic registry discovery, 13-persona CREW_PIPELINE_ORDER, Layer 2 detectHarness & leader election
+│   ├── ledger.js                    # .cloutchaser.json store, Trust Ladder, Crisis Breaker, RT-GATE-01 censorship, 3 wire envelopes, inbox
 │   ├── memory.js                    # Unified $CREW_CONFIG_DIR 3-Tier Memory, Compartment Wall, GRPO, anti-poisoning, Inspector
 │   ├── guard.js                     # PreToolUse security, publish-safety, write-protection & anti-memory-poisoning guard
-│   ├── prompt.js                    # UserPromptSubmit command router (/cloutchaser, /vic, /victoria, /victor, branch shortcuts)
+│   ├── prompt.js                    # UserPromptSubmit command router (/cloutchaser, /vic, /victoria, /victor, /crew, branch shortcuts)
 │   ├── session-start.js             # SessionStart bounded context assembly (<= 800 tok digest + <= 2,000 tok memory)
 │   └── subagent-start.js            # SubagentStart bounded context assembly (<= 800 tok digest + <= 1,500 tok memory)
 ├── scripts/
-│   ├── build-assets.mjs             # Pure zero-dependency Node.js (node:fs, node:path, node:zlib) SVG/PNG/ICO brand generator
-│   └── install-all.js               # Hermetic 8-harness installer/updater (RT-GATE-10, TOML merge, cache pruning)
-├── assets/
+│   ├── build-assets.mjs             # Zero-dependency Node.js (node:fs, node:module, node:path, node:zlib + lib/fs-safe.js) SVG/PNG/ICO generator
+│   ├── antigravity-mode.js          # Reversible Antigravity 1x skills vs. 4x custom-agents mode helper
+│   ├── codex-config.js              # Safe Codex TOML config migration helper
+│   ├── cursor-sync.js               # Cross-platform Cursor plugin/agent/rule/hook sync & idempotent hooks.json merger
+│   └── install-all.js               # Hermetic 9-harness installer/updater (RT-GATE-10, TOML merge, §4.5 registry write, cache pruning)
+├── assets/                          # 36 deterministic generated assets (35 in assets/ + root favicon.ico) + 7 illustrated PNGs = 43 total
 │   ├── logo{,-dark}.{svg,png}       # Daylight Studio light & Native Dark Feed dark Didot C✦ lockups
 │   ├── victoria{,-dark}.{svg,png}   # Viral Vic (Victoria) light & dark studio portrait emblems
 │   ├── victor{,-dark}.{svg,png}     # Viral Vic (Victor) light & dark studio portrait emblems
@@ -79,12 +95,25 @@ CloutChaser/
 │   ├── badge-victor{,-dark}.{svg,png} # Victor gate badges (light & dark)
 │   ├── seal{,-dark}.{svg,png}       # Victoria verification seals (light & dark)
 │   ├── seal-victor{,-dark}.{svg,png} # Victor verification seals (light & dark)
+│   ├── hero-dual{,-dark}.png        # Illustrated dual-alter-ego light & dark hero banners (2 of 7 illustrated PNGs)
+│   ├── victoria-sticker.png         # Illustrated Victoria character sticker (illustrated PNG)
+│   ├── victor-sticker.png           # Illustrated Victor character sticker (illustrated PNG)
 │   ├── favicon.ico                  # Vendored multi-resolution ICO
-│   └── icons/                       # favicon-{16,32,48}x*.png, apple-touch-icon.png, icon-{192,512}.png
-└── test/
+│   └── icons/                       # Generated favicon-{16,32,48}x*.png, apple-touch-icon.png, icon-{192,512}.png + illustrated icon-1024.png, icon-{victoria,victor}-512.png
+└── test/                            # 13 test files (118 tests / 23 suites via `npm test`)
+    ├── activation.test.js           # Standalone standby, one-shot, /cloutchaser on, /crew on & disable-model-invocation tests
+    ├── antigravity-mode.test.js     # Reversible Antigravity 1x skills / 4x agents mode & symlink-hardening tests
+    ├── assets-xml.test.js           # Vendored SVG XML well-formedness, escaping & asset-generator symlink security tests
+    ├── cursor.test.js               # Cursor manifests, lazy .mdc rule, cursor-adapter.js & cursor-sync.js tests
+    ├── fs-safe.test.js              # lib/fs-safe.js symlink rejection, bounded reads, atomic writes & safe tree copy tests
+    ├── graph-navigation.test.js     # SlopTimize & RustyGraphify tooling policy, lazy-load & prompt bloat guardrail tests
+    ├── harness-targeting.test.js    # crew-persona.json installerTargets & --harness/--harnesses selective targeting tests
+    ├── hooks-fs-hardening.test.js   # Hook filesystem, symlink, oversized-file & atomic-write hardening tests
     ├── hooks.test.js                # Unit & hostile tests for lib, ensemble, ledger, guard, prompt, session/subagent hooks
+    ├── install-hardening.test.js    # Installer security regressions (Classes 1, 2, 4, 5, 6, 7 & --mirror-skills)
     ├── memory.test.js               # Unit & hostile tests for $CREW_CONFIG_DIR 3-Tier Memory, Compartment Wall, GRPO & anti-poisoning
-    └── portable.test.js             # Manifest parity, visual assets, AGENTS/SKILL parity, hygiene & hermetic installer security tests
+    ├── portable.test.js             # 9-harness manifest parity, 12-slot pitch, visual assets, AGENTS/SKILL parity & hygiene tests
+    └── registry.test.js             # Canon §4.5 crew-persona.json validation, drop-in registry, dynamic peer discovery & anti-hijack tests
 ```
 
 ---
@@ -140,9 +169,9 @@ Every write is validated through `checkCloutchaserJson` and `checkSensitiveOrReg
 
 ---
 
-## 4. 13-Persona Ensemble Coexistence (`hooks/ensemble.js`)
+## 4. 13-Persona Ensemble Coexistence, Canon §4.5 Discovery & Activation (`hooks/ensemble.js`, `hooks/activation.js`)
 
-All 13 Crew Universe personas share this exact deterministic pipeline order (`CREW_PIPELINE_ORDER`) and 13-entry `CREW_STORE_FILES` mapping so leader election (`isEnsembleLeader`) and domain-routed reply footers stay deterministic across multi-plugin installs:
+All 13 Crew Universe personas share this exact deterministic pipeline order (`CREW_PIPELINE_ORDER`, canonical priority floors `10..130` by step `10`) and 13-entry `CREW_STORE_FILES` mapping so leader election (`isEnsembleLeader`) and domain-routed reply footers stay deterministic across multi-plugin installs:
 
 ```js
 const CREW_PIPELINE_ORDER = [
@@ -162,8 +191,10 @@ const CREW_PIPELINE_ORDER = [
 ];
 ```
 
-- When running solo (or with `CREW_SOLO_PERSONA=cloutchaser`), `CloutChaser` emits its standard ruleset and 3-line footer unchanged.
-- When 2+ Crew peers are detected across installed harness directories or workspace store files, `formatEnsembleRules` adapts the footer instruction to domain-routed mode, and only `isEnsembleLeader === true` emits the `[13-Character Crew Ensemble Active: ...]` header and `Crew Peers [active]` summary.
+- **Canon §4.5 Dynamic Registry Discovery & Anti-Hijack Invariants:** `loadRegisteredPersonas` merges all valid `*.json` descriptors under `$CREW_CONFIG_DIR/registry/personas/` (complemented by append-only `presence.jsonl` written by `scripts/install-all.js`) with the built-in 13-persona core map and sorts deterministically by `(pipelinePriority ASC, id ASC)`. Every descriptor is validated fail-closed: rejects symlinks (`lstatSync` + `O_NOFOLLOW`), files `> 32,768` bytes, invalid JSON, secrets/URLs/local paths, invalid IDs (`^[a-z][a-z0-9-]{1,47}$`), reserved IDs (`crew`, `ai-audit`, `git`, `env`, `maestro`), and any `storeFile !== "." + id + ".json"` spoofing. Non-core/DomainCraft descriptors with `pipelinePriority < 200` are clamped to `>= 200` (and core IDs cannot drop below their canonical floor).
+- **Layer 2 `<1 ms` Harness Scoping (`detectHarness`):** Resolves the active harness with zero filesystem I/O (`CREW_HARNESS` override > active harness env vars across all 9 harnesses + `crew`) so `detectCrewEnsemble` scans only the active harness's plugin directory plus current workspace stores instead of stat'ing all 9 harnesses.
+- **Standalone Silent-Standby Default (`hooks/activation.js`):** Standalone sessions default to silent standby (`0` bytes on `SessionStart`, ordinary prompts, generic subagents, and `PreToolUse` guard) until the user triggers a turn-scoped one-shot (`/cloutchaser <prompt>`), enables CloutChaser for the session (`/cloutchaser on|lite|full|paranoid`), enables whole-Crew lazy relevance-gated mode (`/crew on`), or opts in via orchestrator/env flags (`CREW_ACTIVE_PERSONA`, `CREW_SOLO_PERSONA`, `CREW_ENABLED=1`, `CREW_EAGER_LOAD=1`, `CLOUTCHASER_LEVEL`, `CLOUTCHASER_AUTO_ACTIVATE=1`).
+- **Singleton vs. Multi-Peer Ensemble Mode:** When running solo (or with `CREW_SOLO_PERSONA=cloutchaser`), `CloutChaser` emits its standard ruleset and 3-line footer unchanged. When 2+ Crew peers are detected across the §4.5 registry, scoped harness directories, or workspace store files, `formatEnsembleRules` adapts the footer instruction to domain-routed mode, and only `isEnsembleLeader === true` emits the `[<N>-Character Crew Ensemble Active: ...]` header and `Crew Peers [active]` summary.
 
 ---
 
@@ -185,7 +216,7 @@ const CREW_PIPELINE_ORDER = [
 
 ## 6. Canonical Inter-Agent Wire Envelopes
 
-1. **`[CLOUTCHASER-POST id=<id> platform=<p> kind=<k> trust_step=<1|2|3> confirm=<PublishPublic|ExternalMessage> status=<draft|held_crisis|...>]`** — Staged platform-native draft/reply carrying hook, body, guard checks, and the 3-line footer (`Voice check`, `Platform fit`, `Publish safety`).
+1. **`[CLOUTCHASER-POST id=<id> platform=<p> kind=<k> trust_step=<1|2|3> confirm=<PublishPublic|ExternalMessage> status=<draft|held_crisis|...>]`** — Emitted draft/reply/comms wire envelope (`hooks/ledger.js` `formatPostEnvelope`) carrying hook, body, guard checks, and the 3-line footer (`Voice check`, `Platform fit`, `Publish safety`). *(Registry reconciliation: repo-root `crew-persona.json` declares the Canon §4.5 manifest marker `"wireEnvelope": "[CLOUTCHASER-PUBLISH]"` for Crew-level publish-domain routing, while runtime staged drafts and replies emit `[CLOUTCHASER-POST]`.)*
 2. **`[CREW-PUSHBACK id=<id> from=cloutchaser severity=<critical|strategic|hard-block>]`** — Challenges AI-slop blasts, unverified claims, enclave leaks, or crisis-breaker overrides; routed to `EscalationFilter` / `HeadHoncho` / Human (`severity=hard-block` is `SafeGateNonOverridable`).
 3. **`[CREW-SYNC id=<id> from=cloutchaser to=<targets> kind=<decision|contract|fix|asset|handoff> vv=<score>]`** — Coordinates verified launch threads, voice canon, and incident holds across sibling Crew peers (`StoryTeller`, `UserChamp`, `MeasureUp`, `RedLine`, `HeadHoncho`).
 4. **Shared PM Intake (`.rainmaker-inbox.jsonl`):** `appendRainmakerInbox` writes censored, strictly `< 4096`-byte UTF-8, LF-only (`\n`, zero `\r`) single-line JSONL records via atomic append for `RainMaker` triage.
@@ -214,14 +245,14 @@ All CloutChaser memory lives under **`$CREW_CONFIG_DIR`** (default **`~/.config/
 
 ## 8. `PreToolUse` Security & Write-Protection Guard (`hooks/guard.js`)
 
-Active in `full` and `paranoid` (`CLOUTCHASER_GUARD=0` disables; inactive in `lite`/`off`) across `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, and `Bash`:
+Active in `full` and `paranoid` (`CLOUTCHASER_GUARD=0` disables; inactive in `lite`/`off` or standalone standby) across **12 file tool names** (`write`, `edit`, `multiedit`, `multi_edit`, `notebookedit`, `notebook_edit`, `write_file`, `edit_file`, `create_file`, `search_replace`, `apply_patch`, `patch_file`) and **7 shell tool names** (`bash`, `shell`, `run_command`, `run_terminal_command`, `terminal`, `exec_command`, `shell_command`):
 
-- **Hardcoded Secret Detection:** Blocks private keys, AWS, GitHub, Slack, Stripe, Google, Anthropic, OpenAI, npm, X/Twitter/Meta/LinkedIn/Bluesky/Mastodon/Reddit OAuth & bearer tokens (plus generic literal secret assignments in `paranoid`).
-- **Immutable Provenance & Policy Write-Protection:** Normalizes POSIX paths to defeat `..` traversal and blocks file-tool or destructive `Bash` (`rm`, `mv`, `cp`, `tee`, `sed -i`, `>`, `>>`, `truncate`) mutations against **`.ai-audit/`** (VIBES provenance) and **`.crew.json`** (Crew Executive policy store).
-- **Single-Owner Store & Sibling Store Protection:** Blocks worker writes (`CLOUTCHASER_ROLE=worker`) to `.cloutchaser.json`; blocks uncensored writes to `.cloutchaser.json`, all 12 sibling `.<peer>.json` stores, and `.rainmaker-inbox.jsonl`; blocks `.cloutchaser.json` `status: "published"` without confirmation (`confirmedBy` + `CLOUTCHASER_CONFIRM_PUBLISH=1`) or while `crisisBreaker.tripped === true`; rejects `.rainmaker-inbox.jsonl` lines `>= 4096` bytes or containing `\r` (CRLF); blocks direct sibling store mutation when `CLOUTCHASER_ROLE=cloutchaser`.
+- **Hardcoded Secret Detection & RT-GATE-01 Multi-View De-obfuscation:** Blocks private keys, AWS, GitHub, Slack, Stripe, Google, Anthropic, OpenAI, npm, X/Twitter/Meta/LinkedIn/Bluesky/Mastodon/Reddit OAuth & bearer tokens, plus literal `GENERIC_SECRET` assignments—active at **default `full` AND `paranoid`** (`EL-04`). Runs across `hooks/ledger.js` `buildInspectionViews` (zero-width/bidi/Trojan Source stripping, Unicode NFKC + confusable slash/backslash/dot canonicalization, bounded multi-pass JSON `\uXXXX`/`\xXX` and URL `%XX` decoding, and bounded standard/URL-safe Base64 decoding).
+- **Immutable Provenance, Symlink Resolution (`EL-01`) & Policy Write-Protection:** Normalizes POSIX paths, resolves existing files and nearest existing ancestor directories via `fs.realpathSync` (`resolveRealPathBestEffort`), and inspects `ln` / `ln -s` source arguments so symlinks cannot evade write-protection. Blocks file-tool or destructive shell (`rm`, `mv`, `cp`, `tee`, `sed -i`, `>`, `>>`, `truncate`, `ln`, inline `node`/`python`/`ruby` fs writes) mutations against **`.ai-audit/`** (VIBES provenance) and **`.crew.json`** (Crew Executive policy store).
+- **Single-Owner Store & Unconditional Sibling Store Protection:** Blocks worker writes (`CLOUTCHASER_ROLE=worker`) to `.cloutchaser.json`; **unconditionally hard-blocks** ALL direct file or shell mutations to ANY sibling `.<peer>.json` store (all 12 core siblings plus every dynamically registered Canon §4.5 persona store) at `full`/`paranoid` regardless of `CLOUTCHASER_ROLE`; blocks uncensored writes to `.cloutchaser.json` and `.rainmaker-inbox.jsonl`; blocks `.cloutchaser.json` `status: "published"` without `confirmedBy` + `CLOUTCHASER_CONFIRM_PUBLISH=1` or while `crisisBreaker.tripped === true`; rejects `.rainmaker-inbox.jsonl` lines `>= 4096` bytes or containing `\r` (CRLF).
 - **Anti-Memory-Poisoning File/Shell Blocks:** Blocks mutations to `$CREW_CONFIG_DIR/memory/agents/cloutchaser/{preferences.jsonl,learned-skills/*}`, `enclaves/*/memory/agents/cloutchaser/...`, or `.cloutchaser-memory/` when payload carries untrusted boundary tags or `CLOUTCHASER_UNTRUSTED_TAINT=1`.
-- **Live Social Publish & Fail-Closed Crisis Hold:** Blocks `Bash` commands targeting live social posting endpoints (`api.twitter.com/2/tweets`, `api.x.com/2/tweets`, `api.linkedin.com/v2/ugcPosts`, `bsky.social/xrpc/com.atproto.repo.createRecord`, `/api/v1/statuses`, `oauth.reddit.com/api/submit`, `graph.facebook.com`) whenever `CLOUTCHASER_CONFIRM_PUBLISH !== '1'`, and **unconditionally** when the workspace Crisis Circuit Breaker is tripped (even if `CLOUTCHASER_CONFIRM_PUBLISH=1`).
-- **Paranoid Safety Patterns:** Blocks `curl|sh`, disabled TLS verification, `chmod 777`, and `git commit/push --no-verify`.
+- **Live Social Publish & Fail-Closed Crisis Hold:** Blocks shell commands targeting live social posting/DM endpoints (`api.twitter.com/2/tweets`, `api.x.com/2/tweets`, `api.twitter.com/2/dm_conversations`, `api.x.com/2/dm_conversations`, `api.twitter.com/1.1/statuses/update`, `api.linkedin.com/v2/ugcPosts`, `api.linkedin.com/rest/posts`, `bsky.social/xrpc/com.atproto.repo.createRecord` / `/xrpc/com.atproto.repo.createRecord`, `/api/v1/statuses`, `oauth.reddit.com/api/submit`, `oauth.reddit.com/api/comment`, `graph.facebook.com`) whenever `CLOUTCHASER_CONFIRM_PUBLISH !== '1'`, and **unconditionally** when the workspace Crisis Circuit Breaker is tripped (even if `CLOUTCHASER_CONFIRM_PUBLISH=1`).
+- **Unsafe Shell (`full` & `paranoid`) & Unsafe Code (`paranoid`-only):** `UNSAFE_SHELL` (`curl|sh` / `wget|sh`, disabled TLS verification in `curl`/`git`/`NODE_TLS_REJECT_UNAUTHORIZED=0`, `chmod 777`, `git commit/push --no-verify`) is active at **default `full` AND `paranoid`** (`EL-04`). `UNSAFE_CODE` (disabled TLS verification in source files) is **`paranoid`-only**.
 
 ---
 
@@ -235,19 +266,20 @@ Scheduled draft briefings and cross-team launch listeners are configured under *
 
 ---
 
-## 10. Hermetic 8-Harness Installer & Vendored Visual Brand Pipeline
+## 10. Hermetic 9-Harness Installer & Vendored Visual Brand Pipeline
 
-- **`scripts/install-all.js`:** Auto-discovers and syncs all 8 harnesses (`--dry-run`, `--json`, `--no-pull`) with `shell: false` always (`RT-GATE-10`), `scrubChildEnv` stripping dangerous `NODE_OPTIONS`/`LD_*`/`DYLD_*`/`GIT_*` vars, contained Windows `.cmd` shim resolution (`resolveCmdShim` + `buildSafeSpawnSpec`), `SAFE_PERSONA_ID_RE` (`^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$`) comment- & multi-line-safe `mergeGrokEnabledPluginsToml`, and `pruneSupersededVersions` across Claude Code, OpenAI Codex (including `plugin-install-*`), and Grok CLI.
-- **`scripts/build-assets.mjs`:** Pure zero-dependency Node.js (`node:fs`, `node:path`, `node:zlib` only) deterministically rendering all 36 Daylight Studio light & Native Dark Feed dark SVG/PNG/ICO assets for both `victoria` and `victor`.
+- **`scripts/install-all.js`:** Auto-discovers and syncs all 9 harnesses (Claude Code, OpenAI Codex, GitHub Copilot CLI, Grok CLI, Antigravity CLI, Gemini CLI, Pi / Oh My Pi, OpenCode / Kilo Code, Cursor) via CLI flags `--pull` / `--no-pull` (default `--no-pull`; `--pull` fast-forwards only on a clean `main` branch), `--harness` / `--harnesses` (repeatable/CSV selective targeting), `--mirror-skills` (default off: prunes duplicate standalone skills), `--antigravity-mode=<skills|agents>` / `--antigravity-skills` / `--antigravity-agents`, `--sloptimize[=auto|enabled|disabled]` / `--no-sloptimize`, `--graph-nav[=auto|enabled|disabled]` / `--no-graph-nav`, `--dry-run`, `--json`, and `-h`/`--help`. Enforces `shell: false` unconditionally (`RT-GATE-10`), `scrubChildEnv` stripping dangerous `NODE_OPTIONS`/`LD_*`/`DYLD_*`/`GIT_*` vars, contained Windows `.cmd` shim resolution (`resolveCmdShim` + `buildSafeSpawnSpec`), `SAFE_PERSONA_ID_RE` (`^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$`) comment- & multi-line-safe `mergeGrokEnabledPluginsToml`, `pruneSupersededVersions` across Claude Code, OpenAI Codex (`plugin-install-*`), and Grok CLI, and atomic Canon §4.5 presence registration (`$CREW_CONFIG_DIR/registry/personas/cloutchaser.json` + `presence.jsonl`, omitting `installerTargets` from drop-in JSON and writing nothing on `--dry-run`).
+- **Helper Modules (`scripts/`, `lib/`, `hooks/`):** Delegates reversible Antigravity 1x-skills/4x-agents toggles to `scripts/antigravity-mode.js`, safe Codex TOML migration to `scripts/codex-config.js`, Cursor plugin/rule/agent/hook syncing to `scripts/cursor-sync.js`, symlink-safe bounded reads and atomic writes to `lib/fs-safe.js`, and persisted tri-state SlopTimize/Graph-Navigation configuration to `hooks/tooling.js`.
+- **`scripts/build-assets.mjs`:** Pure zero-dependency Node.js (`node:fs`, `node:module`, `node:path`, `node:zlib` + `lib/fs-safe.js`) deterministically rendering 36 Daylight Studio light & Native Dark Feed dark SVG/PNG/ICO assets for both `victoria` and `victor`, paired with 7 vendored illustrated PNGs (`hero-dual{,-dark}.png`, `{victoria,victor}-sticker.png`, `icons/icon-1024.png`, `icons/icon-{victoria,victor}-512.png`) for **43 total visual brand assets**.
 
 ---
 
 ## 11. Verification & Acceptance Criteria
 
-1. `npm test` (`node --test`) passes 100% with zero external dependencies on Node `>= 18`.
+1. `npm test` (`node --test`) passes 100% (**118 tests / 23 suites / 13 test files**) with zero external dependencies on Node `>= 18`.
 2. `AGENTS.md` and `skills/cloutchaser/SKILL.md` body after YAML frontmatter are byte-identical (`<= 110` lines) with zero harness-internal tokens.
-3. All 10 manifest description slots + `README.md` carry the exact shared CloutChaser description pitch, and `hooks/hooks.json` is absent.
-4. `node scripts/install-all.js --dry-run --json` exits `0` and emits valid JSON covering all 8 harnesses.
+3. All **12 manifest description slots** + `README.md` carry the exact shared CloutChaser description pitch, and `hooks/hooks.json` is absent.
+4. `node scripts/install-all.js --dry-run --json` exits `0` and emits valid JSON covering all **9 harnesses**.
 5. `.cloutchaser.json` passes `checkCloutchaserJson` cleanly with zero secrets, URLs, PII, or regulated markings.
 6. Every tracked file in the repository contains **zero** absolute local filesystem paths and **zero** legacy non-Spark cue branding.
-7. All 36 vendored visual brand assets under `assets/` and root `favicon.ico` carry valid `<svg`, PNG (`89 50 4e 47`), or ICO (`00 00 01 00`) headers.
+7. All **36 deterministically generated assets (+ 7 illustrated PNGs = 43 total)** under `assets/` and root `favicon.ico` carry valid `<svg`, PNG (`89 50 4e 47`), or ICO (`00 00 01 00`) headers.

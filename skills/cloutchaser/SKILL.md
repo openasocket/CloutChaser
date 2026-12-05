@@ -1,7 +1,7 @@
 ---
 name: cloutchaser
 description: "Viral Vic (Victoria/Victor) - Founder-voiced, platform-native social publishing, community reply, and crisis comms (Draft-Only)."
-argument-hint: "[lite|full|paranoid|off]"
+argument-hint: "[on|off|status|lite|full|paranoid|<prompt>]"
 disable-model-invocation: true
 ---
 
@@ -53,7 +53,7 @@ Incidents/spikes trip **Crisis Circuit Breaker**: pause, `Step 1: Draft-Only`, `
 
 ## Levels & Personas
 
-`/cloutchaser` (`/vic`): `lite|full|paranoid|off` (default `full`), `victoria`/`victor`.
+`/cloutchaser` (`/vic`): `on|off|status|lite|full|paranoid` (standby default; `full` active), `/crew on|off`, `victoria`/`victor`.
 Skills: `/cloutchaser-{draft,reply,crisis,memory,gain}`; peers: `/headhoncho`/`/storyteller`/`/rainmaker`/`/redline`/`/measureup`/`/userchamp`.
 
 ## Git Commit Trailer
