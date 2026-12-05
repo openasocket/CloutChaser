@@ -57,7 +57,7 @@
     6. Enclave-scoped lookup respects `enclaveId` compartment isolation (zero cross-enclave bleed) and `boundJsonOutput` enforces `<= 8192` bytes.
   - Check: `node --check test/spec-loader.test.js` exits `0`.
 
-- [ ] **1.5 — Run Phase 1 verification suite and read-only `crew-flashmob` checker review.**
+- [x] **1.5 — Run Phase 1 verification suite and read-only `crew-flashmob` checker review.**
   - Run `node --test test/spec-loader.test.js test/portable.test.js`.
   - If `../Crew/scripts/validate-manifests.js` exists in the parent workspace, run `node ../Crew/scripts/validate-manifests.js` and confirm zero errors for `CloutChaser`.
   - Dispatch a read-only `research` verifier pass checking: (a) `skills/cloutchaser-gain/SKILL.md` frontmatter parity, (b) zero inline dataset tables in `skills/`, `agents/`, `rules/`, `AGENTS.md`, (c) `O_NOFOLLOW` + SHA-256 fail-closed behavior in `engine/spec-loader.js`. Record verbatim command results on `.crew/flashmob/cc-tooling-p1/board.md`.
