@@ -35,7 +35,7 @@
   - Preserve existing frontmatter (`description <= 140` UTF-8 bytes, `disable-model-invocation: true`, `argument-hint`) and `agents/openai.yaml` intact.
   - Check: `node -e "const p=require('./package.json'), m=require('./crew-persona.json'); if(!p.files.includes('engine/')||!p.files.includes('scripts/install-tools.js')||!p.scripts['check:tools']||!m.tooling||m.tooling.engine!=='engine/social-guard.js') process.exit(1);"` exits `0`.
 
-- [ ] **4.2 — Update `README.md` and `INSTALL.md` to document local tooling, offline datasets, read-only connectors, and standby context-cost guarantees.**
+- [x] **4.2 — Update `README.md` and `INSTALL.md` to document local tooling, offline datasets, read-only connectors, and standby context-cost guarantees.**
   - Files: `README.md`, `INSTALL.md`.
   - Document concisely:
     - `engine/social-guard.js` subcommands (`lint`, `split`, `card`, `og`, `cadence`, `triage`, `crisis-score`, `inbox-draft`, `check`), `<= 8 KiB` compact JSON output cap, `.local/` / `--out` option, dual-theme Daylight Studio + Native Dark Feed card contrast & OG meta auditing, anti-rut/copy-paste detection, and `crew-foundry` `copy_readability_slop_lint` + `apca_wcag_contrast` integration with local fallbacks.

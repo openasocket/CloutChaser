@@ -73,7 +73,7 @@ node scripts/install-all.js --harness claude,cursor
 | `pi` | **Pi / Oh My Pi (`pi` / `omp`)** | Binary `pi` or `omp` on `PATH` **or** dir `~/.pi/agent/extensions` | Runs `pi install <repo>` (or `omp install <repo>` when `pi` is absent and `omp` is on `PATH`) and syncs `~/.pi/agent/extensions/cloutchaser/`. |
 | `opencode` | **OpenCode / Kilo Code (`opencode` / `kilo`)** | Binary `opencode` or `kilo` on `PATH` **or** dir `$XDG_CONFIG_HOME/opencode` (`~/.config/opencode`) | Atomically copies `.opencode/plugins/cloutchaser.mjs` to `$XDG_CONFIG_HOME/opencode/plugins/cloutchaser.mjs`. |
 | `cursor` | **Cursor** | Binary `cursor` or `cursor-agent` on `PATH` **or** dir `$CURSOR_CONFIG_DIR` (`~/.cursor`) | Installs plugin (`plugins/cloutchaser/`), agents (`agents/*.md`), and rules (`rules/cloutchaser.mdc` with `alwaysApply: false`), idempotently merges `hooks.json` preserving sibling hooks ([`scripts/cursor-sync.js`](scripts/cursor-sync.js)), and prunes duplicate standalone skills unless `--mirror-skills`. |
-| — | **Crew Presence Registry & Tooling Policy** | Always runs (skipped on `--dry-run`) | Atomically writes `$CREW_CONFIG_DIR/registry/personas/cloutchaser.json` (with repo-local `installerTargets` stripped) and appends an LF-only `< 4096B` event to `$CREW_CONFIG_DIR/registry/presence.jsonl`. Persists standalone SlopTimize/Graph-Nav policy to `$XDG_CONFIG_HOME/cloutchaser/config.json`. `$CREW_CONFIG_DIR/registry.json` is strictly **read-only** (for `executiveModel` inheritance only). |
+| — | **Crew Presence Registry & Tooling Policy** | Always runs (skipped on `--dry-run`) | Atomically writes `$CREW_CONFIG_DIR/registry/personas/cloutchaser.json` (with repo-local `installerTargets` and `tooling` stripped for Rust `deny_unknown_fields` compatibility) and appends an LF-only `< 4096B` event to `$CREW_CONFIG_DIR/registry/presence.jsonl`. Persists standalone SlopTimize/Graph-Nav policy to `$XDG_CONFIG_HOME/cloutchaser/config.json`. `$CREW_CONFIG_DIR/registry.json` is strictly **read-only** (for `executiveModel` inheritance only). |
 
 ### Atomic Symlink-Safe Writes (`lib/fs-safe.js`)
 
@@ -119,6 +119,72 @@ node scripts/install-all.js --harness opencode
 node scripts/install-all.js --harness cursor
 ```
 
+## Optional Local Tooling, Offline Datasets & Read-Only Connectors
+
+CloutChaser's core runtime requires only **Node.js `>= 18`** with zero npm dependencies. For local deterministic verification, card rasterization, media probing, offline datasets, and read-only social pulse ingestion, CloutChaser exposes four opt-in surfaces declared in [`crew-persona.json`](crew-persona.json) `"tooling"` (`engine`, `toolInstaller`, `datasets`, `connectors`, `foundryBuiltins`):
+
+### 1. Optional CLI Tools Installer ([`scripts/install-tools.js`](scripts/install-tools.js))
+
+Strictly user-invoked (never auto-run by hooks or engine calls). Uses `shell: false`, strict argv arrays, scrubbed child environments, and `<= 8 KiB` bounded `--json` output across macOS (`brew`/`npm`/`cargo`), Linux (`brew`/`npm`/`cargo`/`apt`/`dnf`/`pacman`), and Windows (`winget`/`scoop`/`choco`/`npm`/`cargo`):
+
+```bash
+# Inspect installed vs. missing tools without installing (alias: npm run check:tools -- --json)
+node scripts/install-tools.js --check --json
+
+# Preview exact package-manager plan without executing commands
+node scripts/install-tools.js --dry-run --category all --json
+
+# Install selected categories or tool IDs (alias: npm run install:tools -- ...)
+node scripts/install-tools.js --category svg,media --no-sudo
+node scripts/install-tools.js --tools jq,svgo,resvg,ffmpeg
+```
+
+| Flag | Purpose |
+| :--- | :--- |
+| `--check`, `--list` | Report installed vs. missing status without installing anything. |
+| `--dry-run` | Preview exact install plan without executing package managers. |
+| `--category <list>` | Filter by category CSV: `json` (`jq`), `svg` (`svgo`, `resvg`), `media` (`ffmpeg`/`ffprobe`, optional Node `sharp` probe), or `all`. |
+| `--tools <id[,id...]>` | Target specific tool IDs (`jq`, `svgo`, `resvg`, `ffmpeg`, `sharp`). `sharp` is probed read-only and never mutates `package.json`. |
+| `--platform <darwin\|linux\|win32>` | Override target OS for `--check` / `--dry-run` inspection. |
+| `--no-sudo` | Exclude Linux root package managers (`apt`, `dnf`, `pacman`). |
+| `--fail-fast` | Stop on first install failure (default continues remaining tools). |
+| `--json` | Emit compact bounded JSON summary (`<= 8 KiB`). |
+
+### 2. Local Social Guard CLI ([`engine/social-guard.js`](engine/social-guard.js))
+
+On-demand deterministic validator (alias: `npm run social:guard -- …`) covering `lint`, `split`, `card`, `og`, `cadence`, `triage`, `crisis-score`, `inbox-draft`, and `check`:
+
+```bash
+# Combined Human-Voice, Platform-Native & Safe-to-Publish check (<= 8 KiB compact JSON)
+node engine/social-guard.js check --platform x --text "Built local zero-dep social guard with 8 KiB JSON cap." --json
+
+# Dual-theme Daylight Studio (#FAF8F5) + Native Dark Feed (#0B0E1A) card contrast & alt-text audit
+node engine/social-guard.js card --platform x --media <path/to/card.svg> --alt "Architecture diff card" --json
+
+# Write full untruncated report atomically to gitignored .local/ while keeping stdout <= 8 KiB
+node engine/social-guard.js check --platform linkedin --file .local/draft.txt --out .local/report.json --json
+```
+
+- **Crew Foundry + Local Fallbacks:** Calls `crew-foundry` builtins `copy_readability_slop_lint` and `apca_wcag_contrast` (`shell: false`, scrubbed env) when `crew` is present, falling back to deterministic pure-JS implementations in [`engine/social-guard-core.js`](engine/social-guard-core.js) when `crew` is absent or `--offline` / `--enclave` is set.
+- **Anti-Rut & OpenGraph Auditing:** `cadence` detects opener ruts and cross-platform copy-paste overlap (`--compare-json`); `og` audits HTML OpenGraph/card meta tags (`--html <path>`).
+- **Safe Output Containment:** `--out <path>` writes atomically via `lib/fs-safe.js` `writeAtomicNoFollow` inside the workspace (recommended: gitignored `.local/`) and refuses `..` traversal, symlinks, `.git/`, `.ai-audit/`, `.crew.json`, `.cloutchaser.json`, `.rainmaker-inbox.jsonl`, and sibling Crew stores.
+
+### 3. External Specs & SHA-256-Verified Offline Datasets ([`engine/spec-loader.js`](engine/spec-loader.js))
+
+- Bundled specs and adversarial fixtures live in [`engine/specs/platforms.json`](engine/specs/platforms.json) and [`engine/specs/injection-fixtures.json`](engine/specs/injection-fixtures.json) (never inlined inside `skills/`, `agents/`, `rules/`, or `AGENTS.md`).
+- When online with the Crew CLI installed, run `crew datasets sync --all` to populate `$CREW_CONFIG_DIR/datasets/` (or `$CREW_CONFIG_DIR/enclaves/<enclaveId>/datasets/` for regulated enclaves). At runtime `engine/spec-loader.js` stays strictly offline, verifies SHA-256 digests in constant time (`crypto.timingSafeEqual`) before parsing, enforces `--enclave` compartment isolation, rejects symlinks/path traversal fail-closed, and falls back to bundled `engine/specs/*.json` when external datasets are absent.
+
+### 4. Read-Only Pulse & Draft-Only Social Connectors ([`engine/connectors/social-connectors.json`](engine/connectors/social-connectors.json))
+
+- Declarative templates for `bluesky-atproto`, `mastodon`, `hn-algolia`, `reddit`, `youtube-data`, and `x-api`, validated and fenced by [`engine/connectors/adapter.js`](engine/connectors/adapter.js).
+- Strictly read-only (`mode: "read-only-pulse"`, `publishMode: "draft-only-human-gate"`, `trustStep: 1`, `confirmGate: "PublishPublic"`, `enclaveAllowed: false`): autonomous publishing and all mutating verbs/tools are rejected fail-closed.
+- Auth uses `INV-16` environment-variable references only (never hardcoded tokens); all inbound payloads are fenced inside `<untrusted_external_human_data source="..." untrusted_data="true">` (`<= 16 KiB` raw fenced / `<= 8 KiB` compact digest), and headless browser preview args require `--use-mock-keychain` and `--password-store=basic`.
+
+### 5. Standby Context-Cost Guarantees
+
+- **Zero-Byte Standby Hooks:** `hooks/session-start.js` (`off` posture), `hooks/prompt.js` (ordinary non-trigger prompts), `hooks/subagent-start.js` (generic subagents), and `hooks/guard.js` emit `0` bytes while in standalone standby.
+- **Minimal Skill Footprint:** Every `skills/*/SKILL.md` keeps a single-line `description <= 140` UTF-8 bytes, `disable-model-invocation: true`, a sibling `agents/openai.yaml` (`policy.allow_implicit_invocation: false`), and `<= 24 KiB` file size, referencing `engine/social-guard.js` and `engine/connectors/adapter.js` through compact 2-line on-demand pointers with zero inline JSON/CSV datasets.
+
 ## Environment Variables
 
 ### Installer & Config Path Overrides
@@ -162,3 +228,15 @@ node scripts/install-all.js --harness cursor
 | `CLOUTCHASER_STATE_DIR` | `<tmpdir>/cloutchaser-<uid>` | Directory for per-session hashed level state, hydration markers, and `guard-stats.json`. |
 | `CLOUTCHASER_MEMORY_TOKENS` | `2000` *(ceiling `2500`)* | Override `SessionStart` deviation-driven memory slice token budget (clamped to `100..2500`). |
 | `CLOUTCHASER_CONTEXT_CHARS` | `2400` *(ceiling `3200`)* | Override `.cloutchaser.json` store digest character cap (clamped to `256..3200`, enforcing `<= 800` tokens). |
+
+### Optional Read-Only Social Connector Variables (`INV-16`)
+
+Configure only the read-only credentials you intend to use in your local shell or secret manager (never commit secrets or grant write/publish scopes; ignored/refused under `--enclave`):
+
+| Variable | Connector | Scope Posture |
+| :--- | :--- | :--- |
+| `BLUESKY_HANDLE`, `BLUESKY_APP_PASSWORD` | `bluesky-atproto` | Optional; unauthenticated public reads supported (`app.bsky.*.readonly`). |
+| `MASTODON_INSTANCE_URL`, `MASTODON_READ_TOKEN` | `mastodon` | Read-only (`read:statuses`, `read:notifications`, `read:search`). |
+| `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USER_AGENT` | `reddit` | OAuth2 read-only (`read` scope only). |
+| `YOUTUBE_API_KEY` | `youtube-data` | Read-only metadata & comment lookup (`youtube.readonly`). |
+| `X_BEARER_TOKEN` | `x-api` | Read-only search, mentions & thread lookup (`tweet.read`, `users.read`). |

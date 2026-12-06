@@ -59,7 +59,7 @@ Standalone installs default to **silent standby**—emitting **0 bytes** on `Ses
 - **Whole-Crew mode:** `/crew on` enables lazy, relevance-gated hydration across all installed Crew personas (each persona hydrates once only when a prompt matches its domain).
 - **Orchestrated / env opt-in:** `CREW_ACTIVE_PERSONA=cloutchaser`, `CREW_SOLO_PERSONA=cloutchaser`, `CREW_ENABLED=1`, `CREW_EAGER_LOAD=1`, `CLOUTCHASER_LEVEL=lite|full|paranoid`, or `CLOUTCHASER_AUTO_ACTIVATE=1`.
 
-The portable core ruleset lives in [`AGENTS.md`](AGENTS.md) (`<= 110` lines, byte-identical to the body of [`skills/cloutchaser/SKILL.md`](skills/cloutchaser/SKILL.md)). Every `skills/*/SKILL.md` sets `disable-model-invocation: true`, and [`rules/cloutchaser.mdc`](rules/cloutchaser.mdc) sets `alwaysApply: false`. Full architecture and inter-agent wire/memory contracts live in [`SPEC.md`](SPEC.md) and [`CREW_PROTOCOL.md`](CREW_PROTOCOL.md).
+The portable core ruleset lives in [`AGENTS.md`](AGENTS.md) (`<= 110` lines, byte-identical to the body of [`skills/cloutchaser/SKILL.md`](skills/cloutchaser/SKILL.md)). To keep standby context cost near zero, every `skills/*/SKILL.md` enforces a single-line `description <= 140` UTF-8 bytes, `disable-model-invocation: true`, a sibling `agents/openai.yaml` (`policy.allow_implicit_invocation: false`), and a `<= 24 KiB` file cap, while [`rules/cloutchaser.mdc`](rules/cloutchaser.mdc) sets `alwaysApply: false`. Heavy platform specs, prompt-injection fixtures, and connector manifests live outside `skills/`, `agents/`, `rules/`, and `AGENTS.md` under [`engine/`](engine/social-guard.js) and are invoked only on demand via compact 2-line CLI pointers. Full architecture and inter-agent wire/memory contracts live in [`SPEC.md`](SPEC.md) and [`CREW_PROTOCOL.md`](CREW_PROTOCOL.md).
 
 ---
 
@@ -184,6 +184,58 @@ Slash commands accept `/`, `@`, or `$` prefixes, and `/vic` aliases `/cloutchase
 
 - **Sole Owner:** Only `CloutChaser` mutates `.cloutchaser.json` (shared in Git by default; switch to local via `/cloutchaser share off`). `.ai-audit/` VIBES provenance and `.crew.json` are read-only and write-protected by `hooks/guard.js`.
 - **Dynamic Crew Ensemble (`hooks/ensemble.js`):** Combines the 13 core Crew personas in `CREW_PIPELINE_ORDER` with dynamic Canon §4.5 DomainCraft persona discovery from `$CREW_CONFIG_DIR/registry/personas/*.json` (clamping non-core/unsigned descriptors to `pipelinePriority >= 200`), uses Layer 2 `<1 ms` env-based harness scoping so only the active harness is scanned, elects a deterministic leader for domain-routed footers, and dynamically protects every registered sibling `.<id>.json` store inside `hooks/guard.js`.
+
+---
+
+## Local Tooling Engine, Offline Datasets & Read-Only Connectors
+
+CloutChaser keeps heavy deterministic checks out of system prompts and skill files by shipping a zero-dependency local engine under `engine/`, offline SHA-256-verified datasets, read-only connector templates, and an opt-in CLI tool installer—all wired into [`crew-persona.json`](crew-persona.json) `"tooling"` auto-discovery metadata (`engine`, `toolInstaller`, `datasets`, `connectors`, `foundryBuiltins`).
+
+### 1. Deterministic Social Guard CLI ([`engine/social-guard.js`](engine/social-guard.js))
+
+Run directly via `node engine/social-guard.js` or `npm run social:guard -- …` (backed by [`engine/social-guard-core.js`](engine/social-guard-core.js)). Strictly read-only unless `--out <path>` is passed to write an atomic workspace-contained report (for example under gitignored `.local/`); never mutates `.cloutchaser.json`, `.crew.json`, `.ai-audit/`, `.rainmaker-inbox.jsonl`, or sibling Crew stores.
+
+| Subcommand | Purpose |
+| :--- | :--- |
+| `lint` | Platform character/grapheme budgets, link placement, cliché/AI-slop & engagement-bait linting, and Safe-to-Publish leak checks (`copy_readability_slop_lint` via `crew-foundry` when available, with deterministic pure-JS fallback). |
+| `split` | Platform-native thread splitting preserving sentence/code boundaries, numbering, and link isolation. |
+| `card` | Dual-theme **Daylight Studio** (`#FAF8F5`) + **Native Dark Feed** (`#0B0E1A`) SVG/image card contrast, aspect-ratio, transparent-backdrop, and alt-text auditing (`apca_wcag_contrast` via `crew-foundry` when available, with deterministic pure-JS fallback). |
+| `og` | OpenGraph & Twitter/X card HTML meta tag linting (`--html <path>`). |
+| `cadence` | Anti-rut opener/cadence rotation and cross-platform copy-paste overlap detection (Jaccard threshold `0.72` via `--compare-json`). |
+| `triage` | `<untrusted_external_human_data>` wrapping, ANSI/bidi/zero-width smuggling stripping, spoofed wire-tag neutralization, prompt-injection & anti-memory-poisoning classification. |
+| `crisis-score` | Single-item & batch crisis velocity scoring (`security-disclosure`, `outage-spike`, `legal-regulatory`, `harassment-brigade`) recommending `tripCrisisBreaker` / `held_crisis` + `hard-block` `[CREW-PUSHBACK]`. |
+| `inbox-draft` | Builds a strictly sanitized, `< 4096`-byte LF-only `.rainmaker-inbox.jsonl` record without touching disk. |
+| `check` | Combined Human-Voice, Platform-Native, Safe-to-Publish, card/OG, and cadence gate run in one pass. |
+
+- **Bounded Output & Reports:** Every `--json` stdout response is hard-capped to **`<= 8 KiB`** (`8192` UTF-8 bytes) via `boundJsonOutput`; pass `--out .local/<report>.json` to persist the full untruncated report atomically (`writeAtomicNoFollow`, workspace-contained, symlink-refusing).
+- **Crew Foundry + Offline Fallbacks:** `copy_readability_slop_lint` and `apca_wcag_contrast` invoke `crew tool run` with `shell: false` and a scrubbed child environment when `crew` is available, and automatically fall back to pure-JS deterministic implementations when `crew` is absent or `--offline` / `--enclave` is active.
+
+### 2. Offline SHA-256 Datasets & Spec Store ([`engine/spec-loader.js`](engine/spec-loader.js))
+
+- **Externalized Bundled Specs:** Platform rules ([`engine/specs/platforms.json`](engine/specs/platforms.json)) and adversarial injection/crisis fixtures ([`engine/specs/injection-fixtures.json`](engine/specs/injection-fixtures.json)) live outside `skills/`, `agents/`, and `rules/` so standby turns pay zero token cost.
+- **`$CREW_CONFIG_DIR/datasets/` Integration (`--enclave` Safe):** `engine/spec-loader.js` resolves SHA-256-verified (`crypto.timingSafeEqual`) offline dataset bundles (`cloutchaser-platform-specs`, `cloutchaser-injection-fixtures`) from `$CREW_CONFIG_DIR/datasets/<datasetId>/current.json` (commercial) or `$CREW_CONFIG_DIR/enclaves/<enclaveId>/datasets/<datasetId>/current.json` (enclave-isolated, zero cross-enclave/commercial bleed). Any digest mismatch, path traversal, or symlink fails closed; missing external bundles fall back cleanly to bundled `engine/specs/*.json` with zero network I/O.
+
+### 3. Read-Only Pulse & Draft-Only Connectors ([`engine/connectors/social-connectors.json`](engine/connectors/social-connectors.json))
+
+- Six declarative read-only templates (`bluesky-atproto`, `mastodon`, `hn-algolia`, `reddit`, `youtube-data`, `x-api`) validated and fenced by [`engine/connectors/adapter.js`](engine/connectors/adapter.js).
+- **Hard Boundaries:** Locked to `mode: "read-only-pulse"`, `publishMode: "draft-only-human-gate"`, `trustStep: 1`, `confirmGate: "PublishPublic"`, and `enclaveAllowed: false` (never autonomous publish; all write/post/reply/DM/delete/upload operations are forbidden).
+- **`INV-16` Auth & Fencing:** Accepts `${ENV_VAR}` placeholders only (zero literal secrets, verified via `hooks/guard.js` `findSecret`), wraps every fetched payload in `<untrusted_external_human_data source="..." untrusted_data="true">` (`<= 16 KiB` raw fenced / `<= 8 KiB` compact digest), and enforces `--use-mock-keychain` + `--password-store=basic` on any headless browser preview args.
+
+### 4. Manifest Auto-Discovery & Optional Local CLI Tools ([`scripts/install-tools.js`](scripts/install-tools.js))
+
+- **`crew-persona.json` `"tooling"`:** Declares strictly relative repo-contained paths (`engine`, `toolInstaller`, `datasets`, `connectors`) and `foundryBuiltins` (`copy_readability_slop_lint`, `apca_wcag_contrast`). During `scripts/install-all.js` sync, repo-only `tooling` and `installerTargets` fields are automatically stripped from drop-in registry descriptors under `$CREW_CONFIG_DIR/registry/personas/cloutchaser.json` while staying intact in the repo manifest.
+- **Opt-In Tool Installer:** Never auto-invoked by hooks or engine runs (`shell: false`, scrubbed env, `<= 8 KiB` `--json` output). Checks or installs optional `jq` (`json`), `svgo` & `resvg` (`svg`), `ffmpeg`/`ffprobe` (`media`), and checks optional Node `sharp` availability without mutating `package.json`:
+
+```bash
+# Check installed vs. missing optional tools (also: npm run check:tools -- --json)
+node scripts/install-tools.js --check --json
+
+# Preview cross-platform install commands without executing anything
+node scripts/install-tools.js --dry-run --category all --json
+
+# Install selected tools/categories interactively (Linux rootless option: --no-sudo)
+node scripts/install-tools.js --tools jq,svgo,resvg --no-sudo
+```
 
 ---
 
@@ -312,8 +364,14 @@ Commands: inspect | list | pin <id> | edit <id> <summary> | forget <id> | reset 
 Zero runtime dependencies. Requires **Node.js >= 18**.
 
 ```bash
-# Run full test suite (118 tests / 23 suites / 13 test files via node --test)
+# Run full test suite (node --test)
 npm test
+
+# Run deterministic social guard check (<= 8 KiB compact JSON)
+node engine/social-guard.js check --platform x --text "Shipped zero-dep social guard CLI with 8 KiB bounded JSON." --json
+
+# Check optional local CLI media/SVG/JSON tools without installing
+node scripts/install-tools.js --check --json
 
 # Deterministically regenerate the 36 buildable SVG/PNG/ICO brand assets
 npm run assets
