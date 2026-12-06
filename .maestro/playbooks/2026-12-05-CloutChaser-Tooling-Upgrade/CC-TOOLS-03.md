@@ -54,7 +54,7 @@
   - Export helpers (`TOOL_CATALOG`, `TOOL_INSTALL_RECIPES`, `VALID_CATEGORIES`, `SCRUBBED_ENV_KEYS`, `scrubChildEnv`, `detectPackageManagers`, `buildInstallPlan`, `executeInstallPlan`, `parseCliArgs`) for hermetic testing.
   - Check: `node --check scripts/install-tools.js` exits `0`.
 
-- [ ] **3.3 — Author hermetic unit and security tests for social connectors and `scripts/install-tools.js`.**
+- [x] **3.3 — Author hermetic unit and security tests for social connectors and `scripts/install-tools.js`.**
   - Files: `test/social-connectors.test.js`, `test/install-tools.test.js`.
   - In `test/social-connectors.test.js`:
     1. All 6 platform templates (`bluesky-atproto`, `mastodon`, `hn-algolia`, `reddit`, `youtube-data`, `x-api`) enforce `mode: "read-only-pulse"`, `publishMode: "draft-only-human-gate"`, `enclaveAllowed: false`, and zero embedded secrets.
