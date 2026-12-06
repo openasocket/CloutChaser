@@ -20,6 +20,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { getHomeDir } = require('../lib/fs-safe');
 const { boundJsonOutput, MAX_QUERY_OUTPUT_BYTES } = require('../engine/spec-loader');
+const { findSecret } = require('../hooks/guard');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const MAX_JSON_OUTPUT_BYTES = MAX_QUERY_OUTPUT_BYTES; // 8192 UTF-8 bytes
@@ -214,6 +215,23 @@ const PACKAGE_MANAGER_BINARIES = Object.freeze({
   sudo: Object.freeze(['sudo']),
 });
 
+function hasOwn(obj, key) {
+  return obj !== null && obj !== undefined && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function getEnvValue(env, key, caseInsensitive = false) {
+  if (!env || typeof env !== 'object') return undefined;
+  if (hasOwn(env, key)) return env[key];
+  if (!caseInsensitive) return undefined;
+  const target = key.toLowerCase();
+  for (const k of Object.keys(env)) {
+    if (k.toLowerCase() === target) {
+      return env[k];
+    }
+  }
+  return undefined;
+}
+
 function makeUsageError(message) {
   const err = new Error(message);
   err.exitCode = 2;
@@ -271,10 +289,12 @@ function findExecutable(binName, env = process.env, options = {}) {
   const safeEnv = env && typeof env === 'object' ? env : {};
   const home = getHomeDir(safeEnv);
   const pathSep = isWin ? ';' : ':';
-  const rawDirs = String(safeEnv.PATH || '').split(pathSep).filter(Boolean);
+  const rawPath = getEnvValue(safeEnv, 'PATH', isWin);
+  const rawDirs = String(rawPath || '').split(pathSep).filter(Boolean);
+  const rawHomebrewPrefix = getEnvValue(safeEnv, 'HOMEBREW_PREFIX', isWin);
   const homebrewPrefix =
-    typeof safeEnv.HOMEBREW_PREFIX === 'string' && safeEnv.HOMEBREW_PREFIX.trim()
-      ? path.join(safeEnv.HOMEBREW_PREFIX.trim(), 'bin')
+    typeof rawHomebrewPrefix === 'string' && rawHomebrewPrefix.trim()
+      ? path.join(rawHomebrewPrefix.trim(), 'bin')
       : null;
 
   const extraDirs =
@@ -297,7 +317,7 @@ function findExecutable(binName, env = process.env, options = {}) {
         ];
 
   const dirs = [...new Set([...rawDirs, ...extraDirs])];
-  const exts = isWin ? filterWindowsPathext(safeEnv.PATHEXT) : [''];
+  const exts = isWin ? filterWindowsPathext(getEnvValue(safeEnv, 'PATHEXT', true)) : [''];
 
   for (const dir of dirs) {
     for (const ext of exts) {
@@ -361,7 +381,7 @@ function detectNodeModule(moduleName, env = process.env, options = {}) {
 }
 
 function detectTool(toolId, env = process.env, options = {}) {
-  const spec = TOOL_CATALOG[toolId];
+  const spec = hasOwn(TOOL_CATALOG, toolId) ? TOOL_CATALOG[toolId] : null;
   if (!spec) return null;
   if (spec.kind === 'node-optional' && spec.moduleName) {
     return detectNodeModule(spec.moduleName, env, options);
@@ -389,7 +409,7 @@ function selectTargetTools({ tools = [], categories = [] } = {}) {
 
   if (tools.length > 0) {
     const normalizedTools = tools.map((id) => String(id || '').trim().toLowerCase());
-    const unknown = normalizedTools.filter((id) => !TOOL_CATALOG[id]);
+    const unknown = normalizedTools.filter((id) => !hasOwn(TOOL_CATALOG, id));
     if (unknown.length > 0) {
       throw makeUsageError(
         `Unknown tool ID(s): ${unknown.join(', ')}. Valid tool IDs: ${allIds.join(', ')}`
@@ -418,23 +438,24 @@ function resolveInstallCommand(toolId, {
   isRoot = typeof process.getuid === 'function' ? process.getuid() === 0 : false,
 } = {}) {
   const plat = normalizePlatform(platform);
-  const recipe = TOOL_INSTALL_RECIPES[toolId];
+  const recipe = hasOwn(TOOL_INSTALL_RECIPES, toolId) ? TOOL_INSTALL_RECIPES[toolId] : null;
   if (!recipe) return null;
-  const strategies = recipe[plat] || [];
+  const strategies = hasOwn(recipe, plat) ? recipe[plat] : [];
 
   for (const strat of strategies) {
     if (strat.needsRoot && plat === 'linux' && noSudo) {
       continue;
     }
 
-    const mgrBin = managers[strat.manager];
+    const mgrBin = hasOwn(managers, strat.manager) ? managers[strat.manager] : null;
     if (!mgrBin) continue;
 
     if (strat.needsRoot && plat === 'linux' && !isRoot) {
-      if (!managers.sudo) continue;
+      const sudoBin = hasOwn(managers, 'sudo') ? managers.sudo : null;
+      if (!sudoBin) continue;
       return {
         manager: strat.manager,
-        binary: managers.sudo,
+        binary: sudoBin,
         args: [mgrBin, ...strat.args],
         display: `sudo ${path.basename(mgrBin)} ${strat.args.join(' ')}`,
         note: strat.note || null,
@@ -538,18 +559,26 @@ function resolveWindowsSafeInvocation(binary, args, env = process.env, options =
     return { binary, args };
   }
   const lower = binary.toLowerCase();
+  const resolvePwsh = () =>
+    findExecutable('pwsh', env, { platform }) ||
+    findExecutable('powershell', env, { platform }) ||
+    'powershell.exe';
+
+  // .ps1 scripts cannot be spawned directly with shell: false; invoke via pwsh/powershell -File
+  if (lower.endsWith('.ps1')) {
+    return {
+      binary: resolvePwsh(),
+      args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', binary, ...args],
+    };
+  }
   if (!lower.endsWith('.cmd') && !lower.endsWith('.bat')) {
     return { binary, args };
   }
   // Prefer sibling .ps1 executed directly by pwsh/powershell with shell: false
   const siblingPs1 = `${binary.slice(0, -4)}.ps1`;
   if (fs.existsSync(siblingPs1)) {
-    const pwsh =
-      findExecutable('pwsh', env, { platform }) ||
-      findExecutable('powershell', env, { platform }) ||
-      'powershell.exe';
     return {
-      binary: pwsh,
+      binary: resolvePwsh(),
       args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', siblingPs1, ...args],
     };
   }
@@ -557,11 +586,15 @@ function resolveWindowsSafeInvocation(binary, args, env = process.env, options =
 }
 
 function sanitizeErrorSnippet(raw) {
-  return String(raw || '')
+  const cleaned = String(raw || '')
     .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
-    .trim()
-    .slice(0, 240);
+    .trim();
+  if (!cleaned) return '';
+  if (findSecret(cleaned, 'full')) {
+    return '[redacted-error-output]';
+  }
+  return cleaned.slice(0, 240);
 }
 
 function executeInstallPlan(plan, options = {}) {
@@ -767,8 +800,15 @@ function main(argv = process.argv.slice(2)) {
 
   let plan;
   try {
+    const hostPlatform = normalizePlatform(process.platform);
+    const targetPlatform = opts.platform ? normalizePlatform(opts.platform) : hostPlatform;
+    if (opts.platform && targetPlatform !== hostPlatform && !opts.dryRun && !opts.checkOnly) {
+      throw makeUsageError(
+        `Cross-OS --platform "${targetPlatform}" override (host is "${hostPlatform}") requires --dry-run or --check.`
+      );
+    }
     plan = buildInstallPlan({
-      platform: opts.platform || process.platform,
+      platform: targetPlatform,
       categories: opts.categories,
       tools: opts.tools,
       noSudo: opts.noSudo,

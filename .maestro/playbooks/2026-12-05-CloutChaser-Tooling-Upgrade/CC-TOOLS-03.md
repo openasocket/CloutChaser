@@ -69,7 +69,7 @@
     5. Unknown `--category` or `--tools` fails closed with exit code `2`.
   - Check: `node --check test/social-connectors.test.js && node --check test/install-tools.test.js` exits `0`.
 
-- [ ] **3.4 — Run Phase 3 verification suite and read-only `crew-flashmob` checker review.**
+- [x] **3.4 — Run Phase 3 verification suite and read-only `crew-flashmob` checker review.**
   - Run `node --test test/social-connectors.test.js test/install-tools.test.js`.
   - Run CLI dry-run and check smoke tests:
     - `node scripts/install-tools.js --check --json`

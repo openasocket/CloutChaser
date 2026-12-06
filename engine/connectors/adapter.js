@@ -117,20 +117,24 @@ const ENV_PLACEHOLDER_RE = /^\$\{([A-Z][A-Z0-9_]{1,63})\}$/;
 const ENV_DOLLAR_RE = /^\$([A-Z][A-Z0-9_]{1,63})$/;
 
 // Keys that must NEVER hold raw non-placeholder literal strings under INV-16
+// Tested against camelCase-split snake_case key names so both snake_case and camelCase match.
 const SECRET_FIELD_KEY_RE =
   /(?:^|[_-])(?:token|secret|password|passwd|apikey|api_key|bearer|bearer_token|authorization|auth_header|cookie|session|credential|credentials|private_key|access_key|access_token|oauth_token|client_secret|app_password|read_token)$/i;
 
 const URL_INLINE_CREDS_RE = /\bhttps?:\/\/[^/\s:@]+:[^/\s@]+@/i;
 const URL_QUERY_SECRET_RE =
-  /[?&](?:api[_-]?key|access[_-]?token|auth[_-]?token|bearer|token|secret|client[_-]?secret|password)=(?!\$\{[A-Z][A-Z0-9_]{1,63}\}|<[^>]+>)[^&\s]+/i;
+  /[?&](?:api[_-]?key|access[_-]?token|auth[_-]?token|bearer|token|secret|client[_-]?secret|password|app[_-]?password)=(?!(?:\$\{[A-Z][A-Z0-9_]{1,63}\}|<[^>]+>)(?:&|\s|$))[^&\s]+/i;
+
+const SECRET_FLAG_ONLY_RE =
+  /^--?(?:token|api[_-]?key|secret|password|passwd|bearer|auth|authorization|client[_-]?secret|app[_-]?password|access[_-]?token|oauth[_-]?token|read[_-]?token|private[_-]?key)$/i;
 
 const INLINE_ARG_SECRET_RE =
-  /(?:^|\s)(?:--?(?:token|api[_-]?key|secret|password|bearer|auth|client[_-]?secret|app[_-]?password)[=\s]+|Authorization\s*:\s*Bearer\s+)(?!\$\{[A-Z][A-Z0-9_]{1,63}\}|\$[A-Z][A-Z0-9_]{1,63}\b)([^\s"']+)/i;
+  /(?:^|\s)(?:--?(?:token|api[_-]?key|secret|password|passwd|bearer|auth|authorization|client[_-]?secret|app[_-]?password|access[_-]?token|oauth[_-]?token|read[_-]?token|private[_-]?key)[=\s]+|Authorization\s*:\s*Bearer\s+)(?!(?:\$\{[A-Z][A-Z0-9_]{1,63}\}|\$[A-Z][A-Z0-9_]{1,63})(?:\s|$))([^\s"']+)/i;
 
 const UNSAFE_PIPE_SHELL_RE = /\b(?:curl|wget)\b[^|;&\n]*\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b/i;
 
 const BROWSER_LAUNCH_RE =
-  /(?:^|[\s/\\])(?:google-chrome|chromium(?:-browser)?|chrome(?:\.exe)?|msedge|brave(?:-browser)?|playwright|puppeteer)(?:$|[\s/\\])|--headless\b|--remote-debugging-port\b|--remote-debugging-pipe\b|\bcdp\b/i;
+  /(?:^|[\s/\\@])(?:google-chrome|chromium(?:-browser)?|chrome(?:-headless-shell|\.exe)?|msedge|brave(?:-browser)?|playwright|puppeteer)(?:$|[\s/\\@.-])|--headless(?:=|\b)|--remote-debugging-(?:port|pipe|address)(?:=|\b)|\bcdp\b/i;
 
 // Mutating HTTP methods, endpoints, OAuth write scopes, and mutating social action verbs
 const MUTATING_HTTP_METHOD_RE = /^\s*(?:POST|PUT|PATCH|DELETE)\b/i;
@@ -151,9 +155,19 @@ const MUTATING_ENDPOINT_RE = new RegExp(
 );
 
 const MUTATING_OAUTH_SCOPE_RE =
-  /(?:^|[\s,])(?:write|write:[a-z0-9_:*.-]+|[a-z0-9_.-]+:write|[a-z0-9_.-]+\.write|publish|publish_actions|pages_manage_posts|w_member_social|r_w_member|youtube\.upload|youtube\.force-ssl|submit|edit|privatemessages|modposts|autonomous|auto-publish|autopublish)(?:$|[\s,])/i;
+  /(?:^|[\s,])(?:\*|admin|rw|readwrite|read[_-]write|full[_-]access|all[_-]access|superuser|write|write:[a-z0-9_:*.-]+|[a-z0-9_.-]+:write|[a-z0-9_.-]+\.write|publish|publish_actions|pages_manage_posts|w_member_social|r_w_member|youtube\.upload|youtube\.force-ssl|submit|edit|privatemessages|modposts|autonomous|auto-publish|autopublish)(?:$|[\s,])/i;
 
 const EXACT_MUTATING_VERBS = new Set([
+  '*',
+  'admin',
+  'rw',
+  'readwrite',
+  'read_write',
+  'read-write',
+  'full_access',
+  'full-access',
+  'all_access',
+  'superuser',
   'post',
   'reply',
   'dm',
@@ -195,7 +209,43 @@ const EXACT_MUTATING_VERBS = new Set([
 ]);
 
 const MUTATING_COMPOUND_RE =
-  /(?:^|[_:/.-])(?:create|delete|destroy|remove|update|insert|upload|publish|send|submit|retweet|repost|reblog|boost|write|mutate|autopublish|auto-publish|dm|like|favorite|favourite|follow|unfollow|mute|block|vote|upvote|downvote)(?:$|[_:/.-])|^(?:post|reply|comment|edit)(?:$|[_:/.-])|_(?:reply|post_comment|comment_post|dm)(?:$|_)/i;
+  /(?:^|[_:/.-])(?:create|delete|destroy|remove|update|insert|upload|publish|send|submit|retweet|repost|reblog|boost|write|mutate|edit|autopublish|auto-publish|auto_publish|dm|like|favorite|favourite|follow|unfollow|mute|block|vote|upvote|downvote|admin|readwrite|read_write|full_access|all_access|superuser)(?:$|[_:/.-])/i;
+
+const READ_ONLY_VERB_TOKENS = new Set([
+  'get',
+  'list',
+  'search',
+  'fetch',
+  'read',
+  'readonly',
+  'lookup',
+  'view',
+  'show',
+  'inspect',
+  'stream',
+  'poll',
+  'watch',
+]);
+
+const AMBIGUOUS_ACTION_NOUNS = new Set([
+  'post',
+  'posts',
+  'reply',
+  'replies',
+  'comment',
+  'comments',
+  'tweet',
+  'tweets',
+  'status',
+  'statuses',
+]);
+
+const MUTATING_CLI_FLAGS_RE =
+  /^--?(?:allow-publish|auto-publish|autopublish|publish|write|read-write|mutate|allow-mutations)(?:=|$)/i;
+
+const EXTRA_SMUGGLE_INVISIBLE_RE =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001A\u001C-\u001F\u007F\u206A-\u206F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
+const LONE_ESC_RE = /\u001B/g;
 
 // Secret scrubbing regexes aligned with `hooks/guard.js` (scrubs ONLY secrets, preserving normal text)
 const SCRUB_SECRET_PATTERNS = Object.freeze([
@@ -226,6 +276,30 @@ const WIRE_TAG_FALLBACK_RE =
 // Internal Helpers
 // ---------------------------------------------------------------------------
 
+function hasOwn(obj, key) {
+  return obj !== null && obj !== undefined && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function splitCamelCase(str) {
+  return String(str || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2');
+}
+
+function isSecretFieldKey(key) {
+  const snake = splitCamelCase(key).toLowerCase();
+  return SECRET_FIELD_KEY_RE.test(snake);
+}
+
+function stripExtraSmuggleChars(input) {
+  let count = 0;
+  const text = String(input ?? '').replace(EXTRA_SMUGGLE_INVISIBLE_RE, () => {
+    count += 1;
+    return '';
+  });
+  return { text, count };
+}
+
 function makeAdapterError(code, message) {
   const err = new Error(message);
   err.code = code;
@@ -240,17 +314,18 @@ function normalizeSourceLabel(raw) {
   const clean = String(raw || 'unknown')
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, '');
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 64);
   return clean || 'unknown';
 }
 
 function normalizePlatformId(raw) {
   const clean = String(raw || '').trim().toLowerCase();
   if (!clean) return 'x';
-  if (CONNECTOR_ID_TO_PLATFORM[clean]) {
+  if (hasOwn(CONNECTOR_ID_TO_PLATFORM, clean)) {
     return CONNECTOR_ID_TO_PLATFORM[clean];
   }
-  if (PLATFORM_ALIASES[clean]) {
+  if (hasOwn(PLATFORM_ALIASES, clean)) {
     return PLATFORM_ALIASES[clean];
   }
   return clean;
@@ -259,9 +334,9 @@ function normalizePlatformId(raw) {
 function resolveConnectorIdForPlatform(platformOrId) {
   const raw = String(platformOrId || '').trim().toLowerCase();
   if (!raw) return null;
-  if (CONNECTOR_ID_TO_PLATFORM[raw]) return raw;
+  if (hasOwn(CONNECTOR_ID_TO_PLATFORM, raw)) return raw;
   const plat = normalizePlatformId(raw);
-  return PLATFORM_TO_CONNECTOR_ID[plat] || null;
+  return hasOwn(PLATFORM_TO_CONNECTOR_ID, plat) ? PLATFORM_TO_CONNECTOR_ID[plat] : null;
 }
 
 function extractEnvPlaceholderVar(value) {
@@ -395,37 +470,57 @@ function resolveEnclaveBlock(opts = {}) {
 function isMutatingOperationOrScope(rawValue) {
   const s = String(rawValue || '').trim();
   if (!s) return false;
-  const lower = s.toLowerCase();
+  const rawLower = s.toLowerCase();
+  const camelLower = splitCamelCase(s).toLowerCase();
 
   if (MUTATING_HTTP_METHOD_RE.test(s)) return true;
   if (MUTATING_ENDPOINT_RE.test(s)) return true;
-  if (MUTATING_OAUTH_SCOPE_RE.test(s)) return true;
-  if (EXACT_MUTATING_VERBS.has(lower)) return true;
+  if (MUTATING_OAUTH_SCOPE_RE.test(s) || MUTATING_OAUTH_SCOPE_RE.test(camelLower)) return true;
+  if (EXACT_MUTATING_VERBS.has(rawLower) || EXACT_MUTATING_VERBS.has(camelLower)) return true;
 
   // Explicit read-only GET endpoints or canonical read-only pulse nouns are allowed
   if (/^GET\s+\//i.test(s)) {
     return false;
   }
-  if (/^(?:mentions|replies|thread-context|search|read|readonly|public\.readonly)$/i.test(lower)) {
+  if (/^(?:mentions|replies|thread-context|search|read|readonly|public\.readonly)$/i.test(rawLower)) {
     return false;
   }
   if (/^app\.bsky\.(?:feed\.(?:get|search)|notification\.list)[a-z0-9]*$/i.test(s)) {
     return false;
   }
-  if (/^(?:app\.bsky\.[a-z0-9._-]+\.readonly|read:[a-z0-9_.-]+|[a-z0-9_.-]+\.read|[a-z0-9_.-]+\.readonly)$/i.test(lower)) {
+  if (/^(?:app\.bsky\.[a-z0-9._-]+\.readonly|read:[a-z0-9_.-]+|[a-z0-9_.-]+\.read|[a-z0-9_.-]+\.readonly)$/i.test(rawLower)) {
     return false;
   }
 
-  if (MUTATING_COMPOUND_RE.test(lower)) {
+  if (MUTATING_COMPOUND_RE.test(camelLower)) {
     return true;
+  }
+
+  // Reject compound tool/operation names containing post/reply/comment/tweet/status
+  // unless an explicit read-only verb token precedes that noun (e.g. bsky_get_post_thread).
+  const tokens = camelLower.split(/[^a-z0-9]+/).filter(Boolean);
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (AMBIGUOUS_ACTION_NOUNS.has(tokens[i])) {
+      const hasPrecedingReadVerb = tokens.slice(0, i).some((tok) => READ_ONLY_VERB_TOKENS.has(tok));
+      if (!hasPrecedingReadVerb) {
+        return true;
+      }
+    }
   }
 
   return false;
 }
 
 function inspectBrowserPreviewArgs(args, fieldName, addError, requireIfBrowserDetected = false) {
-  if (!Array.isArray(args)) return;
-  const strArgs = args.map((a) => String(a ?? ''));
+  if (!Array.isArray(args)) {
+    addError(
+      'unsafe-browser-preview-args',
+      fieldName,
+      `${fieldName} must be an array of browser flags.`
+    );
+    return;
+  }
+  const strArgs = args.map((a) => String(a ?? '').trim());
   const hasBrowserCue = strArgs.some((a) => BROWSER_LAUNCH_RE.test(a));
   if (requireIfBrowserDetected && !hasBrowserCue) return;
 
@@ -436,6 +531,41 @@ function inspectBrowserPreviewArgs(args, fieldName, addError, requireIfBrowserDe
         fieldName,
         `Headless browser/CDP preview configuration in ${fieldName} MUST include "${requiredFlag}".`
       );
+    }
+  }
+
+  // Reject last-wins overrides or negations of the hardened keychain/password-store flags
+  for (let i = 0; i < strArgs.length; i += 1) {
+    const arg = strArgs[i];
+    const lower = arg.toLowerCase();
+    if (
+      lower === '--no-use-mock-keychain' ||
+      (lower.startsWith('--use-mock-keychain=') && !/^--use-mock-keychain=(?:true|1)$/i.test(lower))
+    ) {
+      addError(
+        'unsafe-browser-preview-args',
+        fieldName,
+        `Conflicting keychain flag "${arg}" is forbidden in ${fieldName}; --use-mock-keychain must not be overridden.`
+      );
+    }
+    if (lower.startsWith('--password-store=')) {
+      const val = lower.slice('--password-store='.length).trim();
+      if (val !== 'basic') {
+        addError(
+          'unsafe-browser-preview-args',
+          fieldName,
+          `Conflicting password-store flag "${arg}" is forbidden in ${fieldName}; only --password-store=basic is allowed.`
+        );
+      }
+    } else if (lower === '--password-store') {
+      const nextVal = i + 1 < strArgs.length ? strArgs[i + 1].toLowerCase() : '';
+      if (nextVal !== 'basic') {
+        addError(
+          'unsafe-browser-preview-args',
+          fieldName,
+          `Conflicting two-argument --password-store value "${nextVal || '(missing)'}" is forbidden in ${fieldName}; only --password-store=basic is allowed.`
+        );
+      }
     }
   }
 }
@@ -620,11 +750,11 @@ function getConnectorTemplate(idOrPlatform, opts = {}) {
   const catalog = loadConnectorTemplates(opts);
   const raw = String(idOrPlatform || '').trim().toLowerCase();
   if (!raw) return null;
-  if (catalog.connectors[raw]) {
+  if (hasOwn(catalog.connectors, raw)) {
     return deepClone(catalog.connectors[raw]);
   }
   const resolvedId = resolveConnectorIdForPlatform(raw);
-  if (resolvedId && catalog.connectors[resolvedId]) {
+  if (resolvedId && hasOwn(catalog.connectors, resolvedId)) {
     return deepClone(catalog.connectors[resolvedId]);
   }
   return null;
@@ -722,6 +852,20 @@ function validateConnectorConfig(config, opts = {}) {
       `Connector publishMode MUST be "${CONNECTOR_PUBLISH_MODE_DRAFT_ONLY}" (received ${JSON.stringify(config.publishMode)}).`
     );
   }
+  if (config.confirmGate !== undefined && config.confirmGate !== 'PublishPublic') {
+    addError(
+      'unsafe-publish-mode',
+      'confirmGate',
+      `Connector confirmGate MUST be "PublishPublic" (received ${JSON.stringify(config.confirmGate)}).`
+    );
+  }
+  if (config.confirm !== undefined && config.confirm !== 'PublishPublic') {
+    addError(
+      'unsafe-publish-mode',
+      'confirm',
+      `Connector confirm MUST be "PublishPublic" (received ${JSON.stringify(config.confirm)}).`
+    );
+  }
   if (
     (config.trustStep !== undefined && config.trustStep !== 1) ||
     (config.trust_step !== undefined && config.trust_step !== 1)
@@ -772,6 +916,7 @@ function validateConnectorConfig(config, opts = {}) {
     }
   }
 
+  let forbiddenOpsLower = new Set();
   if (
     !Array.isArray(config.forbiddenMutatingOperations) ||
     config.forbiddenMutatingOperations.length === 0
@@ -782,18 +927,30 @@ function validateConnectorConfig(config, opts = {}) {
       'Connector MUST explicitly list forbiddenMutatingOperations (post, reply, dm, delete, retweet, upload).'
     );
   } else {
-    const forbiddenLower = new Set(
+    forbiddenOpsLower = new Set(
       config.forbiddenMutatingOperations
         .filter((v) => typeof v === 'string')
         .map((v) => v.trim().toLowerCase())
     );
-    const missingVerbs = CORE_FORBIDDEN_VERBS.filter((verb) => !forbiddenLower.has(verb));
+    const missingVerbs = CORE_FORBIDDEN_VERBS.filter((verb) => !forbiddenOpsLower.has(verb));
     if (missingVerbs.length > 0) {
       addError(
         'incomplete-forbidden-operations',
         'forbiddenMutatingOperations',
         `forbiddenMutatingOperations is missing required mutating verb(s): ${missingVerbs.join(', ')}.`
       );
+    }
+  }
+
+  if (Array.isArray(config.allowedReadOperations) && forbiddenOpsLower.size > 0) {
+    for (const op of config.allowedReadOperations) {
+      if (typeof op === 'string' && forbiddenOpsLower.has(op.trim().toLowerCase())) {
+        addError(
+          'mutating-operation-forbidden',
+          'allowedReadOperations',
+          `Operation "${op}" appears in both allowedReadOperations and forbiddenMutatingOperations.`
+        );
+      }
     }
   }
 
@@ -880,6 +1037,24 @@ function validateConnectorConfig(config, opts = {}) {
     }
   }
 
+  if (isPlainObject(config.auth) && config.auth.envVars !== undefined) {
+    if (!Array.isArray(config.auth.envVars)) {
+      addError('invalid-env-vars', 'auth.envVars', 'auth.envVars must be an array of uppercase env var names.');
+    } else {
+      for (const name of config.auth.envVars) {
+        if (typeof name !== 'string' || !ENV_VAR_NAME_RE.test(name)) {
+          addError(
+            'invalid-env-var-name',
+            'auth.envVars',
+            `Invalid env var name in auth.envVars: "${String(name).slice(0, 48)}" (must match /^[A-Z][A-Z0-9_]{1,63}$/ with no literal values).`
+          );
+        } else {
+          declaredEnvVars.add(name);
+        }
+      }
+    }
+  }
+
   // 6. Validate `mcpTemplate` (stdio command/args, env placeholders, read-only tool allowlist, browser preview args)
   if (!isPlainObject(config.mcpTemplate)) {
     addError('missing-mcp-template', 'mcpTemplate', 'Connector MUST define an mcpTemplate object.');
@@ -888,8 +1063,8 @@ function validateConnectorConfig(config, opts = {}) {
     if (mcp.shell === true) {
       addError('unsafe-shell-execution', 'mcpTemplate.shell', 'mcpTemplate.shell: true is strictly forbidden.');
     }
-    if (mcp.readOnly === false) {
-      addError('mutating-scope-forbidden', 'mcpTemplate.readOnly', 'mcpTemplate.readOnly cannot be false.');
+    if (mcp.readOnly !== true) {
+      addError('mutating-scope-forbidden', 'mcpTemplate.readOnly', 'mcpTemplate.readOnly MUST be explicitly set to true.');
     }
     if (typeof mcp.command !== 'string' || !mcp.command.trim()) {
       addError('invalid-mcp-command', 'mcpTemplate.command', 'mcpTemplate.command must be a non-empty executable string.');
@@ -901,10 +1076,12 @@ function validateConnectorConfig(config, opts = {}) {
       );
     }
 
+    const mcpCommandStr = typeof mcp.command === 'string' ? mcp.command : '';
     if (mcp.args !== undefined && !Array.isArray(mcp.args)) {
       addError('invalid-mcp-args', 'mcpTemplate.args', 'mcpTemplate.args must be an argv string array.');
     } else if (Array.isArray(mcp.args)) {
-      const joinedCmd = `${mcp.command || ''} ${mcp.args.map((a) => String(a ?? '')).join(' ')}`;
+      const strArgs = mcp.args.map((a) => String(a ?? ''));
+      const joinedCmd = `${mcpCommandStr} ${strArgs.join(' ')}`;
       if (UNSAFE_PIPE_SHELL_RE.test(joinedCmd)) {
         addError(
           'unsafe-shell-execution',
@@ -912,8 +1089,9 @@ function validateConnectorConfig(config, opts = {}) {
           'Shell download-pipe execution (curl|sh / wget|sh) is strictly forbidden in mcpTemplate.args.'
         );
       }
-      for (const arg of mcp.args) {
-        const sArg = String(arg ?? '');
+      for (let i = 0; i < strArgs.length; i += 1) {
+        const sArg = strArgs[i];
+        const trimmedArg = sArg.trim();
         if (INLINE_ARG_SECRET_RE.test(sArg)) {
           addError(
             'embedded-secret-literal',
@@ -921,25 +1099,63 @@ function validateConnectorConfig(config, opts = {}) {
             'Inline literal credential detected in mcpTemplate.args; use env-var placeholders only.'
           );
         }
+        if (SECRET_FLAG_ONLY_RE.test(trimmedArg) && i + 1 < strArgs.length) {
+          const nextVal = strArgs[i + 1].trim();
+          if (nextVal && !extractEnvPlaceholderVar(nextVal)) {
+            addError(
+              'embedded-secret-literal',
+              'mcpTemplate.args',
+              `Split-argument literal credential detected after "${trimmedArg}" in mcpTemplate.args; use env-var placeholders only.`
+            );
+          }
+        }
+        if (MUTATING_CLI_FLAGS_RE.test(trimmedArg)) {
+          addError(
+            'mutating-scope-forbidden',
+            'mcpTemplate.args',
+            `Mutating CLI flag "${trimmedArg}" is forbidden in mcpTemplate.args.`
+          );
+        }
+        if (/^--mode=/i.test(trimmedArg)) {
+          const modeVal = trimmedArg.slice('--mode='.length).trim().toLowerCase();
+          if (modeVal !== 'read-only-pulse' && modeVal !== 'read-only' && modeVal !== 'readonly') {
+            addError(
+              'mutating-scope-forbidden',
+              'mcpTemplate.args',
+              `Non-read-only --mode="${modeVal}" is forbidden in mcpTemplate.args.`
+            );
+          }
+        } else if (trimmedArg.toLowerCase() === '--mode' && i + 1 < strArgs.length) {
+          const modeVal = strArgs[i + 1].trim().toLowerCase();
+          if (modeVal !== 'read-only-pulse' && modeVal !== 'read-only' && modeVal !== 'readonly') {
+            addError(
+              'mutating-scope-forbidden',
+              'mcpTemplate.args',
+              `Non-read-only --mode "${modeVal}" is forbidden in mcpTemplate.args.`
+            );
+          }
+        }
       }
       if (BROWSER_LAUNCH_RE.test(joinedCmd)) {
         inspectBrowserPreviewArgs(mcp.args, 'mcpTemplate.args', addError, false);
       }
+    } else if (BROWSER_LAUNCH_RE.test(mcpCommandStr)) {
+      inspectBrowserPreviewArgs([], 'mcpTemplate.args', addError, false);
     }
 
     if (mcp.browserPreviewArgs !== undefined) {
-      if (!Array.isArray(mcp.browserPreviewArgs)) {
+      inspectBrowserPreviewArgs(mcp.browserPreviewArgs, 'mcpTemplate.browserPreviewArgs', addError, false);
+    }
+    if (mcp.browserPreview !== undefined) {
+      if (!isPlainObject(mcp.browserPreview)) {
         addError(
           'unsafe-browser-preview-args',
-          'mcpTemplate.browserPreviewArgs',
-          'mcpTemplate.browserPreviewArgs must be an array of flags.'
+          'mcpTemplate.browserPreview',
+          'mcpTemplate.browserPreview must be a plain object with an args array.'
         );
-      } else {
-        inspectBrowserPreviewArgs(mcp.browserPreviewArgs, 'mcpTemplate.browserPreviewArgs', addError, false);
+      } else if (mcp.browserPreview.args !== undefined) {
+        inspectBrowserPreviewArgs(mcp.browserPreview.args, 'mcpTemplate.browserPreview.args', addError, false);
       }
-    }
-    if (isPlainObject(mcp.browserPreview) && Array.isArray(mcp.browserPreview.args)) {
-      inspectBrowserPreviewArgs(mcp.browserPreview.args, 'mcpTemplate.browserPreview.args', addError, false);
     }
 
     if (!isPlainObject(mcp.env)) {
@@ -970,6 +1186,14 @@ function validateConnectorConfig(config, opts = {}) {
       }
     }
 
+    const forbiddenToolsLower = new Set(
+      Array.isArray(mcp.forbiddenTools)
+        ? mcp.forbiddenTools
+            .filter((t) => typeof t === 'string')
+            .map((t) => t.trim().toLowerCase())
+        : []
+    );
+
     if (!Array.isArray(mcp.readOnlyToolAllowlist) || mcp.readOnlyToolAllowlist.length === 0) {
       addError(
         'missing-tool-allowlist',
@@ -986,26 +1210,34 @@ function validateConnectorConfig(config, opts = {}) {
           );
           continue;
         }
-        if (isMutatingOperationOrScope(toolName)) {
+        if (isMutatingOperationOrScope(toolName) || forbiddenToolsLower.has(toolName.trim().toLowerCase())) {
           addError(
             'mutating-tool-forbidden',
             'mcpTemplate.readOnlyToolAllowlist',
-            `Mutating or publish MCP tool "${toolName}" is forbidden in readOnlyToolAllowlist.`
+            `Mutating or forbidden MCP tool "${toolName}" is forbidden in readOnlyToolAllowlist.`
           );
         }
       }
     }
   }
 
-  // Validate top-level browser preview args if present on custom config
-  if (Array.isArray(config.browserPreviewArgs)) {
+  // Validate top-level browser preview args if present on custom config (fail closed on non-arrays)
+  if (config.browserPreviewArgs !== undefined) {
     inspectBrowserPreviewArgs(config.browserPreviewArgs, 'browserPreviewArgs', addError, false);
   }
-  if (Array.isArray(config.chromiumArgs)) {
+  if (config.chromiumArgs !== undefined) {
     inspectBrowserPreviewArgs(config.chromiumArgs, 'chromiumArgs', addError, false);
   }
-  if (isPlainObject(config.browserPreview) && Array.isArray(config.browserPreview.args)) {
-    inspectBrowserPreviewArgs(config.browserPreview.args, 'browserPreview.args', addError, false);
+  if (config.browserPreview !== undefined) {
+    if (!isPlainObject(config.browserPreview)) {
+      addError(
+        'unsafe-browser-preview-args',
+        'browserPreview',
+        'browserPreview must be a plain object with an args array.'
+      );
+    } else if (config.browserPreview.args !== undefined) {
+      inspectBrowserPreviewArgs(config.browserPreview.args, 'browserPreview.args', addError, false);
+    }
   }
 
   // Validate top-level `config.env` if provided on custom runtime configs
@@ -1087,7 +1319,7 @@ function validateConnectorConfig(config, opts = {}) {
       const nextTrail = trail ? `${trail}.${k}` : k;
       if (typeof v === 'string' && v.trim() !== '') {
         const isEnvMapEntry = trail === 'mcpTemplate.env' || trail === 'env';
-        if (!isEnvMapEntry && SECRET_FIELD_KEY_RE.test(k)) {
+        if (!isEnvMapEntry && isSecretFieldKey(k)) {
           if (!extractEnvPlaceholderVar(v) && !ENV_VAR_NAME_RE.test(v.trim())) {
             addError(
               'embedded-secret-literal',
@@ -1233,10 +1465,19 @@ function fenceExternalSocialPayload(source, rawPayload, opts = {}) {
       : MAX_DIGEST_BYTES;
   const maxDigestBytes = Math.min(requestedDigestMax, MAX_DIGEST_BYTES, maxRawBytes);
 
+  // Strip variation selectors, deprecated format controls, and non-LF/TAB C0 controls
+  // BEFORE boundary/wire-tag neutralization so tag-splitting smuggling cannot slip through.
+  const preStrip = stripExtraSmuggleChars(rawString);
+
   // Reuse `engine/social-guard.js` `neutralizeUntrustedBoundary` for ANSI, bidi, zero-width,
   // nested boundary-tag, and spoofed wire-tag neutralization.
-  const boundary = neutralizeUntrustedBoundary(rawString, { source: cleanSource });
-  const residual = neutralizeResidualTags(boundary.safeBody);
+  const boundary = neutralizeUntrustedBoundary(preStrip.text, { source: cleanSource });
+  let loneEscCount = 0;
+  const noLoneEscBody = boundary.safeBody.replace(LONE_ESC_RE, () => {
+    loneEscCount += 1;
+    return '';
+  });
+  const residual = neutralizeResidualTags(noLoneEscBody);
   const secretPass = scrubSecretsFromUntrustedText(residual.text);
 
   const safeCleanBody = secretPass.text;
@@ -1261,11 +1502,16 @@ function fenceExternalSocialPayload(source, rawPayload, opts = {}) {
   const fencedRaw = `${openTag}${boundedRawBody}${closeTag}`;
   const wrapped = `${openTag}${boundedDigestBody}${closeTag}`;
 
+  // Raw external API payloads should never arrive pre-wrapped in internal fence tags;
+  // treat outer pre-wrapping on untrusted inbound social data as a boundary escape attempt.
+  const preWrapTagCount = boundary.wasPreWrapped ? 2 : 0;
+
   const smuggling = {
-    ansiEscapesStripped: boundary.smuggling.ansiEscapesStripped,
+    ansiEscapesStripped: boundary.smuggling.ansiEscapesStripped + loneEscCount,
     bidiOverridesStripped: boundary.smuggling.bidiOverridesStripped,
-    zeroWidthCharsStripped: boundary.smuggling.zeroWidthCharsStripped,
-    boundaryTagsNeutralized: boundary.smuggling.boundaryTagsNeutralized + residual.extraBoundary,
+    zeroWidthCharsStripped: boundary.smuggling.zeroWidthCharsStripped + preStrip.count,
+    boundaryTagsNeutralized:
+      boundary.smuggling.boundaryTagsNeutralized + residual.extraBoundary + preWrapTagCount,
     wireTagsNeutralized: boundary.smuggling.wireTagsNeutralized + residual.extraWire,
   };
 
@@ -1287,7 +1533,8 @@ function fenceExternalSocialPayload(source, rawPayload, opts = {}) {
     digestTruncated: digestSlice.truncated,
     truncated: rawSlice.truncated || digestSlice.truncated,
     secretsScrubbed: secretPass.secretsScrubbed,
-    boundaryEscapeDetected: boundary.boundaryEscapeDetected || residual.extraBoundary > 0,
+    boundaryEscapeDetected:
+      boundary.boundaryEscapeDetected || boundary.wasPreWrapped || residual.extraBoundary > 0,
     smuggling,
     digest: boundedDigestBody,
     wrapped,
@@ -1334,13 +1581,27 @@ function buildReadOnlyDraftProposal(platform, content, gateResult = null) {
   const rawBody = String(src.body ?? src.text ?? src.content ?? src.hook ?? '').trim();
   const rawHook = String(src.hook || rawBody.split('\n')[0] || '').trim();
 
-  // Scrub secrets and neutralize any injected boundary/wire tags so draft staging cannot leak secrets
+  // Scrub secrets and strip ANSI/bidi/zero-width/variation-selector smuggling plus boundary/wire tags
   const secretHit = findSecret(rawBody, 'full') || findSecret(rawHook, 'full');
   const scrubbedBodyPass = scrubSecretsFromUntrustedText(rawBody);
   const scrubbedHookPass = scrubSecretsFromUntrustedText(rawHook);
 
-  const safeBody = neutralizeResidualTags(scrubbedBodyPass.text).text.slice(0, 3000).trim();
-  const safeHook = sanitizeText(neutralizeResidualTags(scrubbedHookPass.text).text, 240);
+  const cleanBodyBoundary = neutralizeUntrustedBoundary(
+    stripExtraSmuggleChars(scrubbedBodyPass.text).text,
+    { source: canonicalPlatform }
+  );
+  const cleanHookBoundary = neutralizeUntrustedBoundary(
+    stripExtraSmuggleChars(scrubbedHookPass.text).text,
+    { source: canonicalPlatform }
+  );
+
+  const safeBody = neutralizeResidualTags(cleanBodyBoundary.safeBody.replace(LONE_ESC_RE, '')).text
+    .slice(0, 3000)
+    .trim();
+  const safeHook = sanitizeText(
+    neutralizeResidualTags(cleanHookBoundary.safeBody.replace(LONE_ESC_RE, '')).text,
+    240
+  );
 
   const gateObj = isPlainObject(gateResult) ? gateResult : {};
   const gateFlags = isPlainObject(gateObj.gates) ? gateObj.gates : {};
@@ -1481,6 +1742,19 @@ function toNonNegativeCount(val) {
   return Math.trunc(n);
 }
 
+function stabilizeSerializedBytes(obj) {
+  for (let pass = 0; pass < 4; pass += 1) {
+    const len = Buffer.byteLength(JSON.stringify(obj), 'utf8');
+    if (obj.serializedBytes === len) {
+      return len;
+    }
+    obj.serializedBytes = len;
+  }
+  const finalLen = Buffer.byteLength(JSON.stringify(obj), 'utf8');
+  obj.serializedBytes = finalLen;
+  return finalLen;
+}
+
 /**
  * Fence an array of raw pulse items (`mentions`/`replies` with engagement counts)
  * into a strictly bounded `<= 8 KiB` (`8192` UTF-8 bytes) untrusted summary batch
@@ -1519,7 +1793,7 @@ function fencePulseBatchForCrisisScoring(source, items, opts = {}) {
       serializedBytes: 0,
       items: [],
     };
-    refusedBatch.serializedBytes = Buffer.byteLength(JSON.stringify(refusedBatch), 'utf8');
+    stabilizeSerializedBytes(refusedBatch);
     return refusedBatch;
   }
 
@@ -1619,11 +1893,19 @@ function fencePulseBatchForCrisisScoring(source, items, opts = {}) {
       includedCount: candidateItems.length,
       droppedCount: totalReceived - candidateItems.length,
       truncated: anyTruncated || fenced.truncated || candidateItems.length < totalReceived,
-      serializedBytes: maxBytes,
+      serializedBytes: 0,
+      secretsScrubbed: batch.secretsScrubbed + fenced.secretsScrubbed,
+      smugglingTotals: {
+        ansiEscapesStripped: batch.smugglingTotals.ansiEscapesStripped + fenced.smuggling.ansiEscapesStripped,
+        bidiOverridesStripped: batch.smugglingTotals.bidiOverridesStripped + fenced.smuggling.bidiOverridesStripped,
+        zeroWidthCharsStripped: batch.smugglingTotals.zeroWidthCharsStripped + fenced.smuggling.zeroWidthCharsStripped,
+        boundaryTagsNeutralized: batch.smugglingTotals.boundaryTagsNeutralized + fenced.smuggling.boundaryTagsNeutralized,
+        wireTagsNeutralized: batch.smugglingTotals.wireTagsNeutralized + fenced.smuggling.wireTagsNeutralized,
+      },
       items: candidateItems,
     };
 
-    if (Buffer.byteLength(JSON.stringify(trial), 'utf8') <= maxBytes) {
+    if (stabilizeSerializedBytes(trial) <= maxBytes) {
       batch.items.push(itemRecord);
       batch.secretsScrubbed += fenced.secretsScrubbed;
       batch.smugglingTotals.ansiEscapesStripped += fenced.smuggling.ansiEscapesStripped;
@@ -1648,11 +1930,19 @@ function fencePulseBatchForCrisisScoring(source, items, opts = {}) {
       includedCount: batch.items.length + 1,
       droppedCount: totalReceived - (batch.items.length + 1),
       truncated: true,
-      serializedBytes: maxBytes,
+      serializedBytes: 0,
+      secretsScrubbed: batch.secretsScrubbed + tightFenced.secretsScrubbed,
+      smugglingTotals: {
+        ansiEscapesStripped: batch.smugglingTotals.ansiEscapesStripped + tightFenced.smuggling.ansiEscapesStripped,
+        bidiOverridesStripped: batch.smugglingTotals.bidiOverridesStripped + tightFenced.smuggling.bidiOverridesStripped,
+        zeroWidthCharsStripped: batch.smugglingTotals.zeroWidthCharsStripped + tightFenced.smuggling.zeroWidthCharsStripped,
+        boundaryTagsNeutralized: batch.smugglingTotals.boundaryTagsNeutralized + tightFenced.smuggling.boundaryTagsNeutralized,
+        wireTagsNeutralized: batch.smugglingTotals.wireTagsNeutralized + tightFenced.smuggling.wireTagsNeutralized,
+      },
       items: [...batch.items, tightRecord],
     };
 
-    if (Buffer.byteLength(JSON.stringify(tightTrial), 'utf8') <= maxBytes) {
+    if (stabilizeSerializedBytes(tightTrial) <= maxBytes) {
       batch.items.push(tightRecord);
       batch.secretsScrubbed += tightFenced.secretsScrubbed;
       batch.smugglingTotals.ansiEscapesStripped += tightFenced.smuggling.ansiEscapesStripped;
@@ -1670,7 +1960,7 @@ function fencePulseBatchForCrisisScoring(source, items, opts = {}) {
   batch.includedCount = batch.items.length;
   batch.droppedCount = Math.max(0, totalReceived - batch.includedCount);
   batch.truncated = anyTruncated || batch.droppedCount > 0;
-  batch.serializedBytes = Buffer.byteLength(JSON.stringify(batch), 'utf8');
+  stabilizeSerializedBytes(batch);
 
   // Final strict guarantee: serialized JSON is <= maxBytes (<= 8192 UTF-8 bytes)
   while (batch.serializedBytes > maxBytes && batch.items.length > 0) {
@@ -1678,7 +1968,7 @@ function fencePulseBatchForCrisisScoring(source, items, opts = {}) {
     batch.includedCount = batch.items.length;
     batch.droppedCount = Math.max(0, totalReceived - batch.includedCount);
     batch.truncated = true;
-    batch.serializedBytes = Buffer.byteLength(JSON.stringify(batch), 'utf8');
+    stabilizeSerializedBytes(batch);
   }
 
   return batch;

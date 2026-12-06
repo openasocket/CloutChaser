@@ -409,6 +409,8 @@ describe('fail-closed CLI validation and tool/category filtering', () => {
     ['unknown --category', ['--dry-run', '--category', 'bogus']],
     ['unknown --category=value', ['--dry-run', '--category=crypto']],
     ['unknown --tools', ['--dry-run', '--tools', 'nonexistent-tool']],
+    ['prototype-chain --tools constructor', ['--dry-run', '--tools', 'constructor']],
+    ['prototype-chain --tools toString', ['--dry-run', '--tools', 'toString']],
     ['mixed valid + unknown --tools', ['--dry-run', '--tools', 'jq,doesnotexist']],
     ['unknown --platform', ['--dry-run', '--platform', 'solaris']],
     ['unknown flag', ['--definitely-not-a-flag']],
@@ -479,5 +481,61 @@ describe('fail-closed CLI validation and tool/category filtering', () => {
 
     const pkgAfter = fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8');
     assert.equal(pkgAfter, pkgBefore, 'package.json must never be mutated');
+  });
+
+  it('wraps direct .ps1 scripts safely, resolves mixed-case Windows Path/PathExt, guards cross-OS live install, and redacts secrets in failed output', () => {
+    withTempDir((dir) => {
+      const ps1Path = path.join(dir, 'npm.ps1');
+      const pwshPath = path.join(dir, 'pwsh.exe');
+      fs.writeFileSync(ps1Path, 'Write-Output ok\n', 'utf8');
+      fs.writeFileSync(pwshPath, 'stub\n', 'utf8');
+
+      // Mixed-case Path and PathExt on win32 scrubbed plain env object
+      const scrubbed = installer.scrubChildEnv({ Path: dir, PathExt: '.EXE;.PS1' });
+      const foundPwsh = installer.findExecutable('pwsh', scrubbed, {
+        platform: 'win32',
+        includeDefaultDirs: false,
+      });
+      assert.equal(foundPwsh, pwshPath);
+
+      // Direct .ps1 invocation must be wrapped via pwsh -NoProfile -ExecutionPolicy Bypass -File
+      const inv = installer.resolveWindowsSafeInvocation(
+        ps1Path,
+        ['install', '--no-save', 'sharp'],
+        scrubbed,
+        { platform: 'win32' }
+      );
+      assert.equal(inv.binary, pwshPath);
+      assert.deepEqual(inv.args.slice(0, 4), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File']);
+      assert.equal(inv.args[4], ps1Path);
+    });
+
+    // Prototype-chain tool ID must throw usage error (exitCode 2)
+    assert.throws(
+      () => installer.selectTargetTools({ tools: ['constructor'] }),
+      (err) => err && err.exitCode === 2 && /Unknown tool ID/i.test(err.message)
+    );
+
+    // Cross-OS --platform without --dry-run or --check must fail closed with exit code 2
+    const otherPlatform = process.platform === 'win32' ? 'linux' : 'win32';
+    const crossRes = runCli(['--platform', otherPlatform]);
+    assert.equal(crossRes.status, 2);
+    assert.match(crossRes.stderr, /--dry-run|--check/i);
+
+    // Failed command stderr containing a secret must be redacted in report.results[0].error
+    const syntheticPat = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8';
+    const plan = installer.buildInstallPlan({
+      platform: 'darwin',
+      tools: ['jq'],
+      managers: { brew: '/opt/homebrew/bin/brew' },
+      skipDetectInstalled: true,
+    });
+    const report = installer.executeInstallPlan(plan, {
+      dryRun: false,
+      spawnFn: () => ({ status: 1, stdout: '', stderr: `Auth failed with token ${syntheticPat}` }),
+    });
+    assert.equal(report.results[0].status, 'failed');
+    assert.equal(report.results[0].error, '[redacted-error-output]');
+    assert.ok(!JSON.stringify(report).includes(syntheticPat));
   });
 });
