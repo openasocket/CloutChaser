@@ -25,7 +25,7 @@ CloutChaser/
 ├── INSTALL.md                       # Standalone 9-harness installation, upgrade & uninstall guide
 ├── SPEC.md                          # This engineering specification
 ├── CREW_PROTOCOL.md                 # 13-persona Crew wire protocol, single-owner store, trust boundary & unified 3-Tier Memory spec
-├── LICENSE                          # MIT License
+├── LICENSE                          # GNU AGPL-3.0-only License
 ├── crew-persona.json                # Canon §4.5 self-describing persona manifest (id, pipelinePriority, storeFile, installerTargets)
 ├── .cloutchaser.json                # Sanitized single-owner repo-local CloutChaser store (shared: true by default)
 ├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.1.8")
