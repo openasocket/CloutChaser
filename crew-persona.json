@@ -41,5 +41,18 @@
     "flag": "--harness",
     "format": "csv",
     "harnesses": ["claude", "codex", "copilot", "grok", "antigravity", "gemini", "pi", "opencode", "cursor"]
+  },
+  "tooling": {
+    "engine": "engine/social-guard.js",
+    "toolInstaller": "scripts/install-tools.js",
+    "datasets": [
+      "engine/specs/platforms.json",
+      "engine/specs/injection-fixtures.json"
+    ],
+    "connectors": "engine/connectors/social-connectors.json",
+    "foundryBuiltins": [
+      "copy_readability_slop_lint",
+      "apca_wcag_contrast"
+    ]
   }
 }

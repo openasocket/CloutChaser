@@ -2070,10 +2070,11 @@ function registerPersonaPresence(options = {}) {
 
   fs.mkdirSync(personasDir, { recursive: true, mode: 0o700 });
 
-  // Strip repo-local installerTargets before persisting the drop-in descriptor so
+  // Strip repo-local installerTargets and tooling before persisting the drop-in descriptor so
   // Rust #[serde(deny_unknown_fields)] in registry_discovery.rs accepts it cleanly.
   const descriptor = { ...manifest };
   delete descriptor.installerTargets;
+  delete descriptor.tooling;
 
   const descriptorJson = JSON.stringify(descriptor, null, 2) + '\n';
   const descriptorBytes = Buffer.byteLength(descriptorJson, 'utf8');

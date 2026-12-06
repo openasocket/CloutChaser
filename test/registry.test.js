@@ -112,6 +112,13 @@ describe('Canon §4.5 Dynamic Self-Describing Persona Manifest & Drop-In Presenc
       format: 'csv',
       harnesses: ['claude', 'codex', 'copilot', 'grok', 'antigravity', 'gemini', 'pi', 'opencode', 'cursor'],
     });
+    assert.deepEqual(manifest.tooling, {
+      engine: 'engine/social-guard.js',
+      toolInstaller: 'scripts/install-tools.js',
+      datasets: ['engine/specs/platforms.json', 'engine/specs/injection-fixtures.json'],
+      connectors: 'engine/connectors/social-connectors.json',
+      foundryBuiltins: ['copy_readability_slop_lint', 'apca_wcag_contrast'],
+    });
 
     // Skills array must match actual skills/* directories
     const actualSkillDirs = fs
@@ -178,13 +185,20 @@ describe('Canon §4.5 Dynamic Self-Describing Persona Manifest & Drop-In Presenc
     const writtenDesc = JSON.parse(fs.readFileSync(descriptorPath, 'utf8'));
     const repoManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'crew-persona.json'), 'utf8'));
     assert.ok(repoManifest.installerTargets, 'repo crew-persona.json must keep installerTargets');
+    assert.ok(repoManifest.tooling, 'repo crew-persona.json must keep tooling');
     assert.equal(
       Object.prototype.hasOwnProperty.call(writtenDesc, 'installerTargets'),
       false,
       'drop-in registry descriptor must strip installerTargets for Rust deny_unknown_fields compatibility'
     );
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(writtenDesc, 'tooling'),
+      false,
+      'drop-in registry descriptor must strip tooling for Rust deny_unknown_fields compatibility'
+    );
     const expectedDropIn = { ...repoManifest };
     delete expectedDropIn.installerTargets;
+    delete expectedDropIn.tooling;
     assert.deepEqual(writtenDesc, expectedDropIn);
 
     const rawPresence = fs.readFileSync(presencePath, 'utf8');

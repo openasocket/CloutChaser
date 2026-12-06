@@ -27,6 +27,7 @@
     ".grok-plugin/",
     ".opencode/",
     "agents/",
+    "engine/",
     "hooks/",
     "lib/",
     "pi-extension/",
@@ -35,6 +36,7 @@
     "scripts/codex-config.js",
     "scripts/cursor-sync.js",
     "scripts/install-all.js",
+    "scripts/install-tools.js",
     "skills/"
   ],
   "bin": {
@@ -44,6 +46,9 @@
     "test": "node --test",
     "sync": "node scripts/install-all.js",
     "install:all": "node scripts/install-all.js",
-    "assets": "node scripts/build-assets.mjs"
+    "assets": "node scripts/build-assets.mjs",
+    "social:guard": "node engine/social-guard.js",
+    "check:tools": "node scripts/install-tools.js --check",
+    "install:tools": "node scripts/install-tools.js"
   }
 }
