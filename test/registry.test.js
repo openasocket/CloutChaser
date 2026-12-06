@@ -133,6 +133,25 @@ describe('Canon §4.5 Dynamic Self-Describing Persona Manifest & Drop-In Presenc
     assert.equal(validated.ok, true, validated.reason);
     assert.equal(validated.descriptor.priorityClamped, false);
     assert.deepEqual(installer.readAndValidateOwnPersonaManifest(), manifest);
+
+    // Negative tooling metadata checks in validatePersonaDescriptor (strictManifest: true & false)
+    const badToolingCases = [
+      ['non-object tooling', { ...manifest, tooling: 'not-an-object' }],
+      ['unknown tooling key', { ...manifest, tooling: { ...manifest.tooling, extra: 'engine/x.js' } }],
+      ['traversal in tooling.engine', { ...manifest, tooling: { ...manifest.tooling, engine: '../../../etc/passwd' } }],
+      ['absolute path in tooling.toolInstaller', { ...manifest, tooling: { ...manifest.tooling, toolInstaller: '/bin/sh' } }],
+      ['traversal in tooling.connectors', { ...manifest, tooling: { ...manifest.tooling, connectors: '../../outside.json' } }],
+      ['non-array tooling.datasets', { ...manifest, tooling: { ...manifest.tooling, datasets: 'engine/specs/platforms.json' } }],
+      ['traversal in tooling.datasets', { ...manifest, tooling: { ...manifest.tooling, datasets: ['../secret.json'] } }],
+      ['invalid tooling.foundryBuiltins', { ...manifest, tooling: { ...manifest.tooling, foundryBuiltins: ['../bad builtin'] } }],
+    ];
+    for (const [label, candidate] of badToolingCases) {
+      const candidateRaw = JSON.stringify(candidate);
+      const strictRes = ensemble.validatePersonaDescriptor(candidate, candidateRaw, { strictManifest: true });
+      assert.equal(strictRes.ok, false, `strict validatePersonaDescriptor must reject ${label}`);
+      const looseRes = ensemble.validatePersonaDescriptor(candidate, candidateRaw);
+      assert.equal(looseRes.ok, false, `validatePersonaDescriptor must reject ${label}`);
+    }
   });
 
   it('(b) scripts/install-all.js atomically writes $CREW_CONFIG_DIR/registry/personas/cloutchaser.json + presence.jsonl and writes nothing on --dry-run', () => {

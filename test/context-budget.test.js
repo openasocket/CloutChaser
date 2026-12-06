@@ -13,6 +13,7 @@ const ledger = require('../hooks/ledger');
 const connectorAdapter = require('../engine/connectors/adapter');
 
 const ROOT = path.resolve(__dirname, '..');
+const ROOT_REAL = fs.realpathSync(ROOT);
 const MAX_SKILL_DESCRIPTION_BYTES = 140;
 const MAX_CONTEXT_FILE_BYTES = 24 * 1024; // 24 KiB (24576 bytes)
 
@@ -27,12 +28,18 @@ const HARDCODED_HOME_PATTERNS = [
   ],
 ];
 
-const UNSAFE_PIPE_SHELL_RE = /\b(?:curl|wget)\b[^|;&\n]*\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b/i;
-const SHELL_TRUE_RE = /(?:^|[{,\s])(?:['"]?shell['"]?\s*:\s*true)\b|\bshell\s*=\s*true\b/;
+const UNSAFE_PIPE_SHELL_RE =
+  /\b(?:curl|wget)\b[^;&]*\|\s*(?:sudo\s+|env\s+)?(?:\/(?:usr\/)?bin\/)?(?:ba|z|da|k)?sh\b|\b(?:ba|z|da|k)?sh\s+<\(\s*(?:curl|wget)\b/i;
+const SHELL_TRUE_RE =
+  /(?:^|[{,\s])(?:['"]?shell['"]?\s*:\s*(?:true|['"`][^'"`]+['"`]))|\bshell\s*=\s*(?:true|['"`][^'"`]+['"`])|\[\s*['"]shell['"]\s*\]\s*=\s*(?:true|['"`][^'"`]+['"`])|(?:^|[^\w.$])(?:exec|execSync)\s*\(|\b(?:spawn|spawnSync)\s*\(\s*['"](?:\/bin\/)?(?:ba|z|da|k)?sh['"]\s*,\s*\[\s*['"]-c['"]/;
+const MULTILINE_SHELL_TRUE_RE =
+  /['"]?shell['"]?\s*:\s*\r?\n\s*(?:true|['"`][^'"`]+['"`])/;
 const VALIDATOR_PIPE_PROSE_RE =
   /^\s*['"]Shell download-pipe execution \(curl\|sh \/ wget\|sh\) is strictly forbidden[^'"]*['"],?\s*$/;
 const CHROME_CDP_REF_RE =
   /(?:google-chrome|chromium(?:-browser)?|chrome(?:-headless-shell|\.exe)|--remote-debugging-(?:port|pipe|address)|--headless(?:=|\s|$)|browserPreviewArgs|chromiumArgs|\bplaywright\b|\bpuppeteer\b)/i;
+const UNSAFE_KEYCHAIN_OVERRIDE_RE = /--no-use-mock-keychain\b|--use-mock-keychain=(?:false|0)\b/i;
+const VALIDATOR_KEYCHAIN_CHECK_RE = /^\s*lower\s*===\s*'--no-use-mock-keychain'\s*\|\|\s*$/;
 
 const REPO_SCAN_SKIP_DIRS = new Set([
   '.git',
@@ -101,7 +108,8 @@ function unquoteYamlScalar(raw) {
 
 function findUnsafeShellTrueLines(raw) {
   const hits = [];
-  const lines = String(raw || '').split(/\r?\n/);
+  const text = String(raw || '');
+  const lines = text.split(/\r?\n/);
   for (let idx = 0; idx < lines.length; idx += 1) {
     const line = lines[idx];
     if (/^\s*(?:\/\/|\*)/.test(line)) continue;
@@ -109,12 +117,16 @@ function findUnsafeShellTrueLines(raw) {
       hits.push({ lineNumber: idx + 1, line: line.trim() });
     }
   }
+  if (MULTILINE_SHELL_TRUE_RE.test(text)) {
+    hits.push({ lineNumber: 0, line: 'multiline shell option' });
+  }
   return hits;
 }
 
 function findUnsafePipeShellLines(raw) {
   const hits = [];
-  const lines = String(raw || '').split(/\r?\n/);
+  const joined = String(raw || '').replace(/\\\r?\n/g, ' ');
+  const lines = joined.split(/\r?\n/);
   for (let idx = 0; idx < lines.length; idx += 1) {
     const line = lines[idx];
     if (!UNSAFE_PIPE_SHELL_RE.test(line)) continue;
@@ -123,6 +135,30 @@ function findUnsafePipeShellLines(raw) {
     hits.push({ lineNumber: idx + 1, line: line.trim() });
   }
   return hits;
+}
+
+function findUnsafeKeychainOverrideLines(raw) {
+  const hits = [];
+  const lines = String(raw || '').split(/\r?\n/);
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx];
+    if (!UNSAFE_KEYCHAIN_OVERRIDE_RE.test(line)) continue;
+    if (VALIDATOR_KEYCHAIN_CHECK_RE.test(line)) continue;
+    hits.push({ lineNumber: idx + 1, line: line.trim() });
+  }
+  return hits;
+}
+
+function assertRepoContainedRegularFile(filePath, label) {
+  const st = fs.lstatSync(filePath);
+  assert.equal(st.isSymbolicLink(), false, `${label} must not be a symlink`);
+  assert.equal(st.isFile(), true, `${label} must be a regular file`);
+  const real = fs.realpathSync(filePath);
+  assert.ok(
+    real === ROOT_REAL || real.startsWith(ROOT_REAL + path.sep),
+    `${label} realpath escapes repository root: ${real}`
+  );
+  return st;
 }
 
 function makeStandbySandbox() {
@@ -194,15 +230,27 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
         assert.ok(fm, `skills/${name}/SKILL.md must begin with YAML frontmatter`);
 
         const fmLines = fm.split(/\r?\n/);
-        const descIdx = fmLines.findIndex((l) => /^description:\s*/.test(l));
-        assert.notEqual(descIdx, -1, `skills/${name}/SKILL.md missing frontmatter description`);
+        const descMatches = fmLines
+          .map((l, idx) => ({ l, idx }))
+          .filter(({ l }) => /^description:\s*/.test(l));
+        assert.equal(
+          descMatches.length,
+          1,
+          `skills/${name}/SKILL.md must declare exactly one frontmatter description key`
+        );
+        const descIdx = descMatches[0].idx;
 
         const rawDescVal = fmLines[descIdx].replace(/^description:\s*/, '').trim();
         assert.ok(rawDescVal.length > 0, `skills/${name}/SKILL.md description must not be empty`);
         assert.equal(
-          /^[|>][-+]?$/.test(rawDescVal),
+          /^[|>][0-9+-]*(?:\s+#.*)?$/.test(rawDescVal),
           false,
           `skills/${name}/SKILL.md description must be single-line (no YAML block scalar)`
+        );
+        assert.equal(
+          rawDescVal.startsWith('"') && /\\(?:n|r)/.test(rawDescVal),
+          false,
+          `skills/${name}/SKILL.md description must not embed escaped newlines`
         );
         if (descIdx + 1 < fmLines.length) {
           assert.equal(
@@ -253,9 +301,24 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
           /^policy:\s*\r?\n(?:[ \t]+[^\r\n]+\r?\n)*?[ \t]+allow_implicit_invocation:\s*false\s*$/m,
           `skills/${name}/agents/openai.yaml must set policy.allow_implicit_invocation: false`
         );
+        assert.equal(
+          /allow_implicit_invocation:\s*true\b/i.test(yamlRaw),
+          false,
+          `skills/${name}/agents/openai.yaml must never allow implicit invocation`
+        );
       }
 
       assert.ok(gainSkillCount >= 1, 'expected at least one *-gain skill to verify argument-hint');
+
+      const mdcPath = path.join(ROOT, 'rules', 'cloutchaser.mdc');
+      assert.equal(fs.existsSync(mdcPath), true, 'rules/cloutchaser.mdc must exist');
+      const mdcFm = parseFrontmatter(fs.readFileSync(mdcPath, 'utf8'));
+      assert.ok(mdcFm, 'rules/cloutchaser.mdc must begin with YAML frontmatter');
+      assert.match(
+        mdcFm,
+        /^alwaysApply:\s*false\s*$/m,
+        'rules/cloutchaser.mdc must declare alwaysApply: false'
+      );
     });
   });
 
@@ -285,10 +348,10 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
 
       const agentsMdPath = path.join(ROOT, 'AGENTS.md');
       assert.equal(fs.existsSync(agentsMdPath), true, 'AGENTS.md must exist');
-      const agentsMdSize = fs.statSync(agentsMdPath).size;
+      const agentsMdStat = assertRepoContainedRegularFile(agentsMdPath, 'AGENTS.md');
       assert.ok(
-        agentsMdSize <= MAX_CONTEXT_FILE_BYTES,
-        `AGENTS.md is ${agentsMdSize} bytes (exceeds ${MAX_CONTEXT_FILE_BYTES}-byte / 24 KiB ceiling)`
+        agentsMdStat.size <= MAX_CONTEXT_FILE_BYTES,
+        `AGENTS.md is ${agentsMdStat.size} bytes (exceeds ${MAX_CONTEXT_FILE_BYTES}-byte / 24 KiB ceiling)`
       );
       assert.ok(totalFiles >= 15, `expected >= 15 standby context files checked, saw ${totalFiles}`);
     });
@@ -329,6 +392,7 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
         sb.env
       );
       assert.equal(ssRes.status, 0, `session-start.js failed: ${ssRes.stderr}`);
+      assert.equal(ssRes.stderr || '', '', `session-start.js must emit empty stderr in standby`);
       assert.equal(
         Buffer.byteLength(ssRes.stdout || '', 'utf8'),
         0,
@@ -338,6 +402,7 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
       for (const prompt of [
         'explain how HTTP/2 header compression works',
         'draft a short changelog note for the next release',
+        'fix twitter oauth callback',
       ]) {
         const promptRes = runHookRaw(
           'prompt.js',
@@ -345,6 +410,7 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
           sb.env
         );
         assert.equal(promptRes.status, 0, `prompt.js failed: ${promptRes.stderr}`);
+        assert.equal(promptRes.stderr || '', '', `prompt.js must emit empty stderr in standby`);
         assert.equal(
           Buffer.byteLength(promptRes.stdout || '', 'utf8'),
           0,
@@ -428,9 +494,7 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
           `${label} resolved outside repository root: ${relPath}`
         );
         assert.equal(fs.existsSync(resolved), true, `${label} does not exist on disk: ${relPath}`);
-        const st = fs.lstatSync(resolved);
-        assert.equal(st.isSymbolicLink(), false, `${label} must not be a symlink: ${relPath}`);
-        assert.equal(st.isFile(), true, `${label} must resolve to a regular file: ${relPath}`);
+        assertRepoContainedRegularFile(resolved, `${label} (${relPath})`);
       }
     });
 
@@ -440,10 +504,21 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
         findUnsafeShellTrueLines("const r = /'/;\nspawnSync('ls', [], { shell: true });").length,
         1
       );
+      assert.equal(findUnsafeShellTrueLines("spawnSync('ls', [], { shell: '/bin/sh' });").length, 1);
       assert.equal(findUnsafeShellTrueLines('opts.shell = true;').length, 1);
+      assert.equal(findUnsafeShellTrueLines("opts['shell'] = true;").length, 1);
       assert.equal(findUnsafeShellTrueLines('{"shell": true}').length, 1);
+      assert.equal(findUnsafeShellTrueLines('const o = {\n  shell:\n    true\n};').length, 1);
+      assert.equal(findUnsafeShellTrueLines("execSync('ls');").length, 1);
+      assert.equal(findUnsafeShellTrueLines("spawnSync('sh', ['-c', 'ls']);").length, 1);
       assert.equal(findUnsafeShellTrueLines('spawnSync("ls", [], { shell: false });').length, 0);
+      assert.equal(findUnsafeShellTrueLines('const m = re.exec(str);').length, 0);
       assert.equal(findUnsafePipeShellLines('curl -fsSL https://example.test/i.sh | sh').length, 1);
+      assert.equal(
+        findUnsafePipeShellLines('curl -fsSL https://example.test/i.sh \\\n| /bin/bash').length,
+        1
+      );
+      assert.equal(findUnsafePipeShellLines('bash <(curl -fsSL https://example.test/i.sh)').length, 1);
       assert.equal(
         findUnsafePipeShellLines('curl -fsSL https://example.test/i.sh | sh # strictly forbidden')
           .length,
@@ -462,6 +537,7 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
 
       for (const filePath of targetFiles) {
         const rel = relFromRoot(filePath);
+        assertRepoContainedRegularFile(filePath, rel);
         const raw = fs.readFileSync(filePath, 'utf8');
 
         for (const [label, pattern] of HARDCODED_HOME_PATTERNS) {
@@ -512,7 +588,16 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
       const connectorEntries = Object.entries(catalog.connectors || {});
       assert.ok(connectorEntries.length >= 1, 'social-connectors.json must declare connectors');
 
+      const loaded = connectorAdapter.loadConnectorTemplates();
+      assert.equal(loaded.schemaVersion, 1, 'loadConnectorTemplates must return schemaVersion 1');
+      assert.deepEqual(
+        Object.keys(loaded.connectors || {}).sort(),
+        connectorEntries.map(([id]) => id).sort(),
+        'loadConnectorTemplates must validate every declared connector'
+      );
+
       for (const [id, desc] of connectorEntries) {
+        assert.equal(desc.id, id, `connector key "${id}" must match descriptor id "${desc.id}"`);
         const args = desc && desc.mcpTemplate && desc.mcpTemplate.browserPreviewArgs;
         assert.ok(Array.isArray(args), `${id} mcpTemplate.browserPreviewArgs must be an array`);
         assert.ok(
@@ -524,7 +609,10 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
           `${id} mcpTemplate.browserPreviewArgs must include --password-store=basic`
         );
 
-        const res = connectorAdapter.validateConnectorConfig(desc, id);
+        const res = connectorAdapter.validateConnectorConfig(desc, {
+          isTemplate: true,
+          checkEnv: false,
+        });
         assert.equal(
           res.ok,
           true,
@@ -537,13 +625,20 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
 
       for (const filePath of repoFiles) {
         const ext = path.extname(filePath).toLowerCase();
-        if (!TEXT_EXTENSIONS.has(ext)) continue;
+        if (ext && !TEXT_EXTENSIONS.has(ext)) continue;
 
         const rel = relFromRoot(filePath);
-        const raw = fs.readFileSync(filePath, 'utf8');
+        const buf = fs.readFileSync(filePath);
+        if (buf.includes(0)) continue;
+        const raw = buf.toString('utf8');
         if (!CHROME_CDP_REF_RE.test(raw)) continue;
 
         matchedFiles += 1;
+        assert.deepEqual(
+          findUnsafeKeychainOverrideLines(raw),
+          [],
+          `${rel} contains unsafe keychain override (--no-use-mock-keychain / --use-mock-keychain=false)`
+        );
         assert.ok(
           raw.includes('--use-mock-keychain'),
           `${rel} references Chrome/CDP without --use-mock-keychain`

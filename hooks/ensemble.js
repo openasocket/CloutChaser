@@ -250,6 +250,70 @@ function findForbiddenDescriptorContent(rawText, parsed) {
   return null;
 }
 
+const ALLOWED_TOOLING_KEYS = new Set([
+  'engine',
+  'toolInstaller',
+  'datasets',
+  'connectors',
+  'foundryBuiltins',
+]);
+const SAFE_TOOLING_BUILTIN_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+
+function validateRelativeRepoToolPath(value, label) {
+  if (typeof value !== 'string' || !value || value.trim() !== value) {
+    return `${label} must be a non-empty relative path string`;
+  }
+  if (/[\0\r\n\\]/.test(value)) {
+    return `${label} must use POSIX relative separators without control characters`;
+  }
+  if (path.isAbsolute(value) || /^[~/]|^[A-Za-z]:/.test(value)) {
+    return `${label} must be a strictly relative repo-contained path`;
+  }
+  const segments = value.split('/');
+  if (segments.some((seg) => !seg || seg === '.' || seg === '..')) {
+    return `${label} must not contain empty, ".", or ".." path segments`;
+  }
+  return null;
+}
+
+function validateOptionalToolingMetadata(tooling) {
+  if (!isPlainObject(tooling)) {
+    return 'tooling must be a plain JSON object when provided';
+  }
+  for (const key of Object.keys(tooling)) {
+    if (!ALLOWED_TOOLING_KEYS.has(key)) {
+      return `tooling contains unsupported key: ${key}`;
+    }
+  }
+  for (const key of ['engine', 'toolInstaller', 'connectors']) {
+    if (Object.prototype.hasOwnProperty.call(tooling, key)) {
+      const err = validateRelativeRepoToolPath(tooling[key], `tooling.${key}`);
+      if (err) return err;
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(tooling, 'datasets')) {
+    if (!Array.isArray(tooling.datasets) || tooling.datasets.length === 0) {
+      return 'tooling.datasets must be a non-empty array of relative paths';
+    }
+    for (let i = 0; i < tooling.datasets.length; i += 1) {
+      const err = validateRelativeRepoToolPath(tooling.datasets[i], `tooling.datasets[${i}]`);
+      if (err) return err;
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(tooling, 'foundryBuiltins')) {
+    if (
+      !Array.isArray(tooling.foundryBuiltins) ||
+      tooling.foundryBuiltins.length === 0 ||
+      !tooling.foundryBuiltins.every(
+        (name) => typeof name === 'string' && SAFE_TOOLING_BUILTIN_RE.test(name)
+      )
+    ) {
+      return 'tooling.foundryBuiltins must be a non-empty array of builtin identifiers';
+    }
+  }
+  return null;
+}
+
 function validatePersonaDescriptor(parsed, rawText = '', options = {}) {
   const strictManifest = Boolean(options && options.strictManifest);
 
@@ -323,6 +387,13 @@ function validatePersonaDescriptor(parsed, rawText = '', options = {}) {
       priorityClamped = true;
     } else {
       effectivePriority = requested;
+    }
+  }
+
+  if (parsed.tooling !== undefined) {
+    const toolingErr = validateOptionalToolingMetadata(parsed.tooling);
+    if (toolingErr) {
+      return { ok: false, reason: toolingErr };
     }
   }
 

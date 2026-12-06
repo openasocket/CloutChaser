@@ -74,19 +74,26 @@ describe('Installer Hardening Regression Suite (Classes 1, 2, 4, 5, 6, 7 & --mir
   // Class 1: Nested destination symlink escape, SYNC_ITEMS scope, bounded reads
   // -------------------------------------------------------------------------
   describe('Class 1 — Symlink Escape Protection, SYNC_ITEMS & Bounded O_NOFOLLOW Reads', () => {
-    it('SYNC_ITEMS includes lib and selective .crew/.github entries while excluding .crew/flashmob and .github/workflows', () => {
+    it('SYNC_ITEMS includes lib, engine, scripts/install-tools.js, and selective .crew/.github entries while excluding .crew/flashmob and .github/workflows', () => {
       assert.ok(installer.SYNC_ITEMS.includes('lib'), 'SYNC_ITEMS must include lib');
+      assert.ok(installer.SYNC_ITEMS.includes('engine'), 'SYNC_ITEMS must include engine');
+      assert.ok(installer.SYNC_ITEMS.includes('scripts/install-tools.js'), 'SYNC_ITEMS must include scripts/install-tools.js');
       assert.ok(installer.SYNC_ITEMS.includes('.crew/sparks.example.yaml'));
       assert.ok(installer.SYNC_ITEMS.includes('.github/copilot-instructions.md'));
       assert.ok(installer.SYNC_ITEMS.includes('.github/plugin'));
       assert.equal(installer.SYNC_ITEMS.includes('.crew'), false, 'SYNC_ITEMS must not sync entire .crew directory');
       assert.equal(installer.SYNC_ITEMS.includes('.github'), false, 'SYNC_ITEMS must not sync entire .github directory');
       assert.ok(cursorSync.CURSOR_SYNC_ITEMS.includes('lib'), 'CURSOR_SYNC_ITEMS must include lib');
+      assert.ok(cursorSync.CURSOR_SYNC_ITEMS.includes('engine'), 'CURSOR_SYNC_ITEMS must include engine');
+      assert.ok(cursorSync.CURSOR_SYNC_ITEMS.includes('scripts/install-tools.js'), 'CURSOR_SYNC_ITEMS must include scripts/install-tools.js');
 
-      // Copy into staging target and verify lib/fs-safe.js is present and .github/workflows + .crew/flashmob are absent
+      // Copy into staging target and verify lib/engine/install-tools are present and .github/workflows + .crew/flashmob are absent
       const dest = path.join(sb.root, 'staged-plugin');
       copyTreeSafe(ROOT, dest, installer.SYNC_ITEMS, 'test plugin');
       assert.equal(fs.existsSync(path.join(dest, 'lib', 'fs-safe.js')), true);
+      assert.equal(fs.existsSync(path.join(dest, 'engine', 'social-guard.js')), true);
+      assert.equal(fs.existsSync(path.join(dest, 'engine', 'connectors', 'social-connectors.json')), true);
+      assert.equal(fs.existsSync(path.join(dest, 'scripts', 'install-tools.js')), true);
       assert.equal(fs.existsSync(path.join(dest, '.crew', 'sparks.example.yaml')), true);
       assert.equal(fs.existsSync(path.join(dest, '.github', 'copilot-instructions.md')), true);
       assert.equal(fs.existsSync(path.join(dest, '.github', 'plugin', 'plugin.json')), true);

@@ -56,7 +56,7 @@
     5. Any Chrome/CDP launcher reference in the repository includes `--use-mock-keychain` and `--password-store=basic`.
   - Check: `node --check test/context-budget.test.js` exits `0`.
 
-- [ ] **4.4 — Run the complete CloutChaser verification matrix and read-only `crew-flashmob` checkers.**
+- [x] **4.4 — Run the complete CloutChaser verification matrix and read-only `crew-flashmob` checkers.**
   - Execute sequentially:
     1. `npm test` (runs the full `node --test` suite across all existing and new tests)
     2. `node scripts/install-tools.js --check --json`

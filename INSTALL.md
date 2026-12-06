@@ -143,8 +143,8 @@ node scripts/install-tools.js --tools jq,svgo,resvg,ffmpeg
 | :--- | :--- |
 | `--check`, `--list` | Report installed vs. missing status without installing anything. |
 | `--dry-run` | Preview exact install plan without executing package managers. |
-| `--category <list>` | Filter by category CSV: `json` (`jq`), `svg` (`svgo`, `resvg`), `media` (`ffmpeg`/`ffprobe`, optional Node `sharp` probe), or `all`. |
-| `--tools <id[,id...]>` | Target specific tool IDs (`jq`, `svgo`, `resvg`, `ffmpeg`, `sharp`). `sharp` is probed read-only and never mutates `package.json`. |
+| `--category <list>` | Filter by category CSV: `json` (`jq`), `svg` (`svgo`, `resvg`), `media` (`ffmpeg`/`ffprobe`, optional Node `sharp`), or `all`. |
+| `--tools <id[,id...]>` | Target specific tool IDs (`jq`, `svgo`, `resvg`, `ffmpeg`, `sharp`). `--check`/`--dry-run` probes `sharp` read-only; install mode runs `npm install --no-save sharp` (never mutating `package.json`). |
 | `--platform <darwin\|linux\|win32>` | Override target OS for `--check` / `--dry-run` inspection. |
 | `--no-sudo` | Exclude Linux root package managers (`apt`, `dnf`, `pacman`). |
 | `--fail-fast` | Stop on first install failure (default continues remaining tools). |

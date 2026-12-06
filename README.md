@@ -224,7 +224,7 @@ Run directly via `node engine/social-guard.js` or `npm run social:guard -- …` 
 ### 4. Manifest Auto-Discovery & Optional Local CLI Tools ([`scripts/install-tools.js`](scripts/install-tools.js))
 
 - **`crew-persona.json` `"tooling"`:** Declares strictly relative repo-contained paths (`engine`, `toolInstaller`, `datasets`, `connectors`) and `foundryBuiltins` (`copy_readability_slop_lint`, `apca_wcag_contrast`). During `scripts/install-all.js` sync, repo-only `tooling` and `installerTargets` fields are automatically stripped from drop-in registry descriptors under `$CREW_CONFIG_DIR/registry/personas/cloutchaser.json` while staying intact in the repo manifest.
-- **Opt-In Tool Installer:** Never auto-invoked by hooks or engine runs (`shell: false`, scrubbed env, `<= 8 KiB` `--json` output). Checks or installs optional `jq` (`json`), `svgo` & `resvg` (`svg`), `ffmpeg`/`ffprobe` (`media`), and checks optional Node `sharp` availability without mutating `package.json`:
+- **Opt-In Tool Installer:** Never auto-invoked by hooks or engine runs (`shell: false`, scrubbed env, `<= 8 KiB` `--json` output). Checks or installs optional `jq` (`json`), `svgo` & `resvg` (`svg`), `ffmpeg`/`ffprobe` (`media`), and probes (`--check`/`--dry-run`) or installs (`npm install --no-save sharp`) optional Node `sharp` without mutating `package.json`:
 
 ```bash
 # Check installed vs. missing optional tools (also: npm run check:tools -- --json)

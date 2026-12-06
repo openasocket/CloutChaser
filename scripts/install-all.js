@@ -112,7 +112,9 @@ const SYNC_ITEMS = [
   'agents',
   'skills',
   'hooks',
+  'engine',
   'lib',
+  'scripts/install-tools.js',
   'assets',
   'favicon.ico',
 ];

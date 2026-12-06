@@ -60,7 +60,7 @@ Respond to inbound mentions, replies, comments, quote-posts, and DMs like a shar
    - Never directly mutate `.rainmaker.json`, `.userchamp.json`, or any sibling store. For customer support escalations requiring ticket follow-up, emit `[CREW-SYNC id=SYNC-CC-<nn> from=cloutchaser to=userchamp kind=handoff vv=<score>]`.
 
 ## On-Demand Local Tooling
-- Run `node engine/social-guard.js triage|crisis-score|inbox-draft --platform <id> --json` and `engine/connectors/adapter.js` read-only pulse fencing for untrusted inbound mentions/DMs, crisis scoring, and sanitized `< 4096`-byte `.rainmaker-inbox.jsonl` routing (`<= 8 KiB` JSON; never inline fixture/connector tables).
+- Run `node engine/social-guard.js triage|crisis-score|inbox-draft --platform <id> --json` (pass untrusted inbound text strictly via stdin single-quoted heredoc `<<'EOF'` or `--file`, never interpolated into `--text` shell args) and `engine/connectors/adapter.js` read-only pulse fencing for mentions/DMs, crisis scoring, and `< 4096`-byte `.rainmaker-inbox.jsonl` routing (`<= 8 KiB` JSON; never inline fixture/connector tables).
 
 ## Output Format
 

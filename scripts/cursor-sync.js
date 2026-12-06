@@ -37,7 +37,9 @@ const CURSOR_SYNC_ITEMS = Object.freeze([
   'skills',
   'agents',
   'hooks',
+  'engine',
   'lib',
+  'scripts/install-tools.js',
   'assets',
 ]);
 
