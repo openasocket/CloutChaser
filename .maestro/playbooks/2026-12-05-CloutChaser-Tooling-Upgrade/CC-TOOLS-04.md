@@ -46,7 +46,7 @@
   - Ensure zero hardcoded personal filesystem paths (`~` or `$CREW_CONFIG_DIR` placeholders only) and verify every relative file link added resolves on disk.
   - Check: `node -e "const fs=require('fs'); for (const f of ['README.md','INSTALL.md']) { const s=fs.readFileSync(f,'utf8'); if(!s.includes('social-guard.js')||!s.includes('install-tools.js')) process.exit(1); }"` exits `0`.
 
-- [ ] **4.3 — Author standby context-cost, hook zero-byte, and packaging regression tests in `test/context-budget.test.js`.**
+- [x] **4.3 — Author standby context-cost, hook zero-byte, and packaging regression tests in `test/context-budget.test.js`.**
   - Files: `test/context-budget.test.js`.
   - Cover:
     1. Every `skills/*/SKILL.md` has single-line `description <= 140` UTF-8 bytes, `disable-model-invocation: true`, `argument-hint` present on all `*-gain` skills, and sibling `agents/openai.yaml` setting `policy.allow_implicit_invocation: false`.
