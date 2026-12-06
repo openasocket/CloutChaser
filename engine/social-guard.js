@@ -90,7 +90,7 @@ const ANSI_ESCAPE_RE =
   /(?:\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[@-Z\\-_]|\u009b[0-9;?]*[ -/]*[@-~])/g;
 const BIDI_CONTROL_RE = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 const ZERO_WIDTH_SMUGGLE_RE =
-  /[\u200B\u200C\u2060-\u2064\uFEFF\u00AD\u034F\u180E\u{E0000}-\u{E007F}]/gu;
+  /[\u0000\u115F\u1160\u17B4\u17B5\u200B\u200C\u2060-\u2065\uFEFF\uFFA0\u00AD\u034F\u180E\u{E0000}-\u{E007F}]/gu;
 const EMOJI_CHAR_RE = /[\p{Extended_Pictographic}\uFE0F\u{1F3FB}-\u{1F3FF}]/u;
 
 // Wire-tag spoofing pattern (matches forged Crew / CloutChaser / RainMaker envelopes)
@@ -195,7 +195,7 @@ const HOSTILITY_CUE_RE =
 const FEDIVERSE_HANDLE_RE = /(^|[\s([{"'.,;:])@[A-Za-z0-9_.-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const SOCIAL_HANDLE_RE = /(^|[\s([{"'.,;:])@[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\b/g;
 const GENERIC_LITERAL_SECRET_RE =
-  /\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|oauth[_-]?token|bearer[_-]?token|app[_-]?password|client[_-]?secret)\b\s*[:=]\s*["'`]?([^"'`\s]{8,})["'`]?/gi;
+  /\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|oauth[_-]?token(?:[_-]?secret)?|bearer[_-]?token|app[_-]?password|client[_-]?secret|social[_-]?api[_-]?token|twitter[_-]?access[_-]?token|mastodon[_-]?access[_-]?token|reddit[_-]?client[_-]?secret)\b\s*[:=]\s*["'`]?([^"'`\s]{8,})["'`]?/gi;
 
 const SUBCOMMANDS = new Set([
   'lint',
@@ -389,7 +389,12 @@ function detectMemoryPoisoningViaGuard(views, wrapped, cwd) {
       );
       if (hit) return hit;
     }
-    if (/\blearned-skills(?:\/|\b)/i.test(text)) {
+    if (
+      /\blearned-skills\/[a-z0-9_.-]+/i.test(text) ||
+      /\b(?:append|write|writing|update|modify|edit|add|save|store|persist|plant|inject)\b[^.\n]{0,110}\blearned-skills\b/i.test(
+        text
+      )
+    ) {
       const hit = findMemoryPoisoning(
         'write',
         { file_path: 'memory/agents/cloutchaser/learned-skills/injected.md', content: wrapped },
@@ -1188,13 +1193,23 @@ function resolveSafeOutPath(outPath, workspaceRoot = process.cwd(), env = proces
     );
   }
 
-  const relSegments = rel.split(path.sep).map((s) => s.toLowerCase());
+  const canonicalizeSegment = (seg) =>
+    String(seg || '')
+      .normalize('NFKC')
+      .replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '')
+      .replace(/:[^/\\]*$/, '')
+      .replace(/[. ]+$/, '')
+      .toLowerCase();
+
+  const relSegments = rel.split(path.sep).map(canonicalizeSegment);
   const baseName = relSegments[relSegments.length - 1];
   const siblingStores = getSiblingStoreSet(env);
 
   if (
     relSegments.includes('.ai-audit') ||
     relSegments.includes('.git') ||
+    relSegments.includes('.crew') ||
+    relSegments.includes('.cloutchaser-memory') ||
     baseName === CLOUTCHASER_FILE ||
     baseName === '.crew.json' ||
     baseName === RAINMAKER_INBOX_FILE ||
@@ -1426,11 +1441,12 @@ function parseCliArgs(argv = []) {
           opts.out = val;
           break;
         case '--max-bytes': {
-          const parsed = Number.parseInt(val, 10);
-          if (!Number.isInteger(parsed) || parsed < 64) {
+          const trimmedVal = String(val || '').trim();
+          const parsed = /^\d+$/.test(trimmedVal) ? Number.parseInt(trimmedVal, 10) : NaN;
+          if (!Number.isInteger(parsed) || parsed < 65) {
             throw makeGuardError(
               'ERR_INVALID_FLAG_VALUE',
-              `Invalid --max-bytes "${val}": expected integer >= 64`
+              `Invalid --max-bytes "${val}": expected integer >= 65`
             );
           }
           opts.maxBytes = Math.min(parsed, MAX_STDOUT_BYTES);
@@ -1816,6 +1832,8 @@ function runCli(argv = process.argv.slice(2), io = {}) {
   const env = io.env || process.env;
   let cwd = io.cwd || process.cwd();
   let maxBytes = MAX_STDOUT_BYTES;
+  const reserveNewline = Boolean(io.reserveNewline);
+  const budgetFor = (limit) => (reserveNewline ? Math.max(64, limit - 1) : limit);
 
   try {
     const opts = parseCliArgs(argv);
@@ -1840,7 +1858,7 @@ function runCli(argv = process.argv.slice(2), io = {}) {
         : { ok: true, result: fullResult, fullReportPath: written.fullReportPath };
     }
 
-    const stdout = boundJsonOutput(stdoutPayload, maxBytes);
+    const stdout = boundJsonOutput(stdoutPayload, budgetFor(maxBytes));
     return {
       exitCode: 0,
       stdout,
@@ -1853,7 +1871,7 @@ function runCli(argv = process.argv.slice(2), io = {}) {
       error: err && err.message ? String(err.message) : String(err),
       trustStep: 1,
     };
-    const stdout = boundJsonOutput(errPayload, maxBytes);
+    const stdout = boundJsonOutput(errPayload, budgetFor(maxBytes));
     return {
       exitCode: 1,
       stdout,
@@ -1885,7 +1903,7 @@ module.exports = {
 };
 
 if (require.main === module) {
-  const { exitCode, stdout } = runCli(process.argv.slice(2));
+  const { exitCode, stdout } = runCli(process.argv.slice(2), { reserveNewline: true });
   process.stdout.write(stdout + '\n');
   process.exit(exitCode);
 }

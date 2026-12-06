@@ -57,8 +57,16 @@ const SCRUBBED_ENV_KEYS = Object.freeze([
   'GIT_SSH_COMMAND',
   'NODE_REPL_EXTERNAL_MODULE',
   'IFS',
+  'SHELLOPTS',
+  'CDPATH',
+  'ZDOTDIR',
+  'PYTHONSTARTUP',
+  'PYTHONPATH',
+  'PERL5OPT',
+  'RUBYOPT',
 ]);
 const SCRUBBED_ENV_SET = new Set(SCRUBBED_ENV_KEYS);
+const SCRUBBED_ENV_PREFIXES = Object.freeze(['DYLD_', 'LD_', 'BASH_FUNC_']);
 
 const BUILT_IN_SLOP_CLICHES = Object.freeze([
   ...new Set([
@@ -109,7 +117,7 @@ const PASSIVE_AUX_PARTICIPLE_RE =
 const PUBLISH_LEAK_PATTERNS = Object.freeze([
   {
     category: 'local-path',
-    re: /(?:(?<![A-Za-z0-9.\-/])\/+(?:Users|home|private|var\/folders|root|Volumes|etc|tmp)\/[^\s"'`<>|]+|(?<![A-Za-z0-9.\-/])~\/[^\s"'`<>|]+|(?<![A-Za-z0-9])[A-Za-z]:\\[^\s"'`<>|]+)/g,
+    re: /(?:(?<![A-Za-z0-9.\-/])\/+(?:Users|home|private|var\/folders|root|Volumes|etc|tmp)\/[^\s"'`<>|]+|(?<![A-Za-z0-9.\-/])~\/[^\s"'`<>|]+|(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"'`<>|]+)/g,
   },
   {
     category: 'internal-hostname',
@@ -186,7 +194,10 @@ function scrubChildEnv(env = process.env) {
   const clean = {};
   for (const key of Object.keys(src)) {
     const upper = key.toUpperCase();
-    if (SCRUBBED_ENV_SET.has(upper) || upper.startsWith('DYLD_')) {
+    if (
+      SCRUBBED_ENV_SET.has(upper) ||
+      SCRUBBED_ENV_PREFIXES.some((prefix) => upper.startsWith(prefix))
+    ) {
       continue;
     }
     const val = src[key];
@@ -1130,15 +1141,25 @@ function analyzeVoiceCadenceAndOverlap(input, options = {}) {
 // Platform Character & Cadence Linter (lintDraft)
 // ---------------------------------------------------------------------------
 
+function stripExecutionControlKeys(obj) {
+  if (!isPlainObject(obj)) return {};
+  const copy = { ...obj };
+  delete copy.crewBin;
+  delete copy.spawnSync;
+  delete copy.env;
+  return copy;
+}
+
 function parseLintDraftArgs(arg1, arg2, arg3) {
   if (isPlainObject(arg1)) {
+    const safeDataOpts = stripExecutionControlKeys(arg1);
     return {
       platform: arg1.platform,
       text: arg1.text ?? '',
       title: arg1.title ?? null,
       kind: arg1.kind || 'post',
       compareDrafts: arg1.compareDrafts || null,
-      options: isPlainObject(arg2) ? { ...arg1, ...arg2 } : { ...arg1 },
+      options: isPlainObject(arg2) ? { ...safeDataOpts, ...arg2 } : safeDataOpts,
     };
   }
   return {
@@ -2295,13 +2316,14 @@ function inspectJpegHeader(buf) {
 
 function parseLintCardArgs(arg1, arg2) {
   if (isPlainObject(arg1)) {
+    const safeDataOpts = stripExecutionControlKeys(arg1);
     return {
       mediaPath: arg1.mediaPath || arg1.media || arg1.path || null,
       platform: arg1.platform || 'x',
       alt: arg1.alt !== undefined ? arg1.alt : arg1.altText,
       foreground: arg1.foreground || arg1.fg || null,
       background: arg1.background || arg1.bg || null,
-      options: isPlainObject(arg2) ? { ...arg1, ...arg2 } : { ...arg1 },
+      options: isPlainObject(arg2) ? { ...safeDataOpts, ...arg2 } : safeDataOpts,
     };
   }
   const opts = isPlainObject(arg2) ? arg2 : {};
@@ -2413,7 +2435,7 @@ function lintCard(arg1, arg2) {
       }
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
-      const isSymlink = /symlink/i.test(msg);
+      const isSymlink = Boolean((err && err.code === 'ELOOP') || /symlink|symbolic link/i.test(msg));
       return {
         ok: false,
         platform: spec.id,
@@ -2702,7 +2724,7 @@ function lintOpenGraphHtml(arg1, arg2) {
       );
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
-      const isSymlink = /symlink/i.test(msg);
+      const isSymlink = Boolean((err && err.code === 'ELOOP') || /symlink|symbolic link/i.test(msg));
       return {
         ok: false,
         platform: spec.id,
