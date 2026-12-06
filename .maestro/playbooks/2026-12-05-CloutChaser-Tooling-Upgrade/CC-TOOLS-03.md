@@ -39,7 +39,7 @@
     - `fencePulseBatchForCrisisScoring(source, items, opts)` — fences an array of raw pulse items (`mentions`/`replies` with engagement counts) into a bounded `<= 8 KiB` untrusted summary batch compatible with `engine/social-guard.js` `scoreCrisisPulseBatch`.
   - Check: `node --check engine/connectors/adapter.js` exits `0`.
 
-- [ ] **3.2 — Build cross-platform local CLI tool setup/install script (`scripts/install-tools.js`).**
+- [x] **3.2 — Build cross-platform local CLI tool setup/install script (`scripts/install-tools.js`).**
   - Files: `scripts/install-tools.js`.
   - Model directly on `TinFoil/scripts/install-tools.js` security architecture (`#!/usr/bin/env node`, zero external npm deps, `lib/fs-safe.js` `getHomeDir`, `spawnSync` with `shell: false` everywhere, `SCRUBBED_ENV_KEYS` child env scrubbing, zero `curl | sh` or `wget | sh`).
   - Define `TOOL_CATALOG` and `TOOL_INSTALL_RECIPES` across `darwin`, `linux`, and `win32` for CloutChaser's local media/card & JSON verification utilities:
