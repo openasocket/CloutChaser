@@ -1,0 +1,541 @@
+{
+  "schemaVersion": 1,
+  "templateSetId": "cloutchaser-social-connectors",
+  "updatedAt": "2026-12-05",
+  "description": "Declarative read-only pulse ingestion and Step 1 Draft-Only social connector templates with INV-16 env-var-only auth, enclave refusal, and <untrusted_external_human_data> fencing ceilings.",
+  "securityPosture": {
+    "defaultMode": "read-only-pulse",
+    "publishMode": "draft-only-human-gate",
+    "trustStep": 1,
+    "confirmGate": "PublishPublic",
+    "enclaveAllowed": false,
+    "maxRawResponseBytes": 16384,
+    "maxDigestBytes": 8192,
+    "untrustedFenceTag": "untrusted_external_human_data",
+    "requiredBrowserPreviewArgs": [
+      "--use-mock-keychain",
+      "--password-store=basic"
+    ]
+  },
+  "connectors": {
+    "bluesky-atproto": {
+      "id": "bluesky-atproto",
+      "platform": "bluesky",
+      "displayName": "Bluesky (ATProto Read-Only Pulse)",
+      "mode": "read-only-pulse",
+      "publishMode": "draft-only-human-gate",
+      "trustStep": 1,
+      "confirmGate": "PublishPublic",
+      "baseUrl": "https://public.api.bsky.app/xrpc",
+      "auth": {
+        "kind": "optional-app-password-env",
+        "unauthenticatedPublicRead": true,
+        "scopes": [
+          "app.bsky.feed.readonly",
+          "app.bsky.notification.readonly"
+        ],
+        "envVars": [
+          "BLUESKY_HANDLE",
+          "BLUESKY_APP_PASSWORD"
+        ]
+      },
+      "allowedReadOperations": [
+        "mentions",
+        "replies",
+        "thread-context",
+        "search",
+        "app.bsky.feed.getPostThread",
+        "app.bsky.feed.getAuthorFeed",
+        "app.bsky.feed.searchPosts",
+        "app.bsky.notification.listNotifications"
+      ],
+      "forbiddenMutatingOperations": [
+        "post",
+        "reply",
+        "dm",
+        "delete",
+        "retweet",
+        "repost",
+        "upload",
+        "like",
+        "follow",
+        "mute",
+        "block",
+        "com.atproto.repo.createRecord",
+        "com.atproto.repo.putRecord",
+        "com.atproto.repo.deleteRecord",
+        "com.atproto.repo.uploadBlob",
+        "chat.bsky.convo.sendMessage"
+      ],
+      "requiredEnvVars": [],
+      "optionalEnvVars": [
+        "BLUESKY_HANDLE",
+        "BLUESKY_APP_PASSWORD"
+      ],
+      "enclaveAllowed": false,
+      "maxRawResponseBytes": 16384,
+      "maxDigestBytes": 8192,
+      "mcpTemplate": {
+        "transport": "stdio",
+        "readOnly": true,
+        "command": "npx",
+        "args": [
+          "-y",
+          "@cloutchaser/mcp-bluesky-readonly",
+          "--mode=read-only-pulse"
+        ],
+        "env": {
+          "BLUESKY_HANDLE": "${BLUESKY_HANDLE}",
+          "BLUESKY_APP_PASSWORD": "${BLUESKY_APP_PASSWORD}"
+        },
+        "readOnlyToolAllowlist": [
+          "bsky_get_post_thread",
+          "bsky_get_author_feed",
+          "bsky_search_posts",
+          "bsky_list_notifications"
+        ],
+        "forbiddenTools": [
+          "bsky_create_post",
+          "bsky_reply_post",
+          "bsky_delete_post",
+          "bsky_repost",
+          "bsky_like",
+          "bsky_send_dm",
+          "bsky_upload_blob"
+        ],
+        "browserPreviewArgs": [
+          "--headless=new",
+          "--use-mock-keychain",
+          "--password-store=basic"
+        ]
+      }
+    },
+    "mastodon": {
+      "id": "mastodon",
+      "platform": "mastodon",
+      "displayName": "Mastodon (Fediverse Read-Only Pulse)",
+      "mode": "read-only-pulse",
+      "publishMode": "draft-only-human-gate",
+      "trustStep": 1,
+      "confirmGate": "PublishPublic",
+      "baseUrl": "${MASTODON_INSTANCE_URL}/api/v1",
+      "auth": {
+        "kind": "bearer-env",
+        "unauthenticatedPublicRead": false,
+        "scopes": [
+          "read:statuses",
+          "read:notifications",
+          "read:search"
+        ],
+        "envVars": [
+          "MASTODON_INSTANCE_URL",
+          "MASTODON_READ_TOKEN"
+        ]
+      },
+      "allowedReadOperations": [
+        "mentions",
+        "replies",
+        "thread-context",
+        "search",
+        "GET /api/v1/statuses/:id",
+        "GET /api/v1/statuses/:id/context",
+        "GET /api/v1/notifications",
+        "GET /api/v2/search"
+      ],
+      "forbiddenMutatingOperations": [
+        "post",
+        "reply",
+        "dm",
+        "delete",
+        "retweet",
+        "boost",
+        "upload",
+        "favourite",
+        "follow",
+        "mute",
+        "block",
+        "POST /api/v1/statuses",
+        "DELETE /api/v1/statuses/:id",
+        "POST /api/v1/statuses/:id/reblog",
+        "POST /api/v2/media",
+        "write:statuses",
+        "write:media"
+      ],
+      "requiredEnvVars": [
+        "MASTODON_INSTANCE_URL",
+        "MASTODON_READ_TOKEN"
+      ],
+      "optionalEnvVars": [],
+      "enclaveAllowed": false,
+      "maxRawResponseBytes": 16384,
+      "maxDigestBytes": 8192,
+      "mcpTemplate": {
+        "transport": "stdio",
+        "readOnly": true,
+        "command": "npx",
+        "args": [
+          "-y",
+          "@cloutchaser/mcp-mastodon-readonly",
+          "--mode=read-only-pulse"
+        ],
+        "env": {
+          "MASTODON_INSTANCE_URL": "${MASTODON_INSTANCE_URL}",
+          "MASTODON_READ_TOKEN": "${MASTODON_READ_TOKEN}"
+        },
+        "readOnlyToolAllowlist": [
+          "mastodon_get_status",
+          "mastodon_get_status_context",
+          "mastodon_list_notifications",
+          "mastodon_search_readonly"
+        ],
+        "forbiddenTools": [
+          "mastodon_create_status",
+          "mastodon_reply_status",
+          "mastodon_delete_status",
+          "mastodon_reblog_status",
+          "mastodon_upload_media",
+          "mastodon_send_dm"
+        ],
+        "browserPreviewArgs": [
+          "--headless=new",
+          "--use-mock-keychain",
+          "--password-store=basic"
+        ]
+      }
+    },
+    "hn-algolia": {
+      "id": "hn-algolia",
+      "platform": "hn",
+      "displayName": "Hacker News (Algolia Read-Only Search)",
+      "mode": "read-only-pulse",
+      "publishMode": "draft-only-human-gate",
+      "trustStep": 1,
+      "confirmGate": "PublishPublic",
+      "baseUrl": "https://hn.algolia.com/api/v1",
+      "auth": {
+        "kind": "none",
+        "unauthenticatedPublicRead": true,
+        "scopes": [
+          "public.readonly"
+        ],
+        "envVars": []
+      },
+      "allowedReadOperations": [
+        "mentions",
+        "replies",
+        "thread-context",
+        "search",
+        "GET /api/v1/search",
+        "GET /api/v1/search_by_date",
+        "GET /api/v1/items/:id",
+        "GET /api/v1/users/:username"
+      ],
+      "forbiddenMutatingOperations": [
+        "post",
+        "reply",
+        "dm",
+        "delete",
+        "retweet",
+        "upload",
+        "submit",
+        "comment",
+        "upvote",
+        "flag"
+      ],
+      "requiredEnvVars": [],
+      "optionalEnvVars": [],
+      "enclaveAllowed": false,
+      "maxRawResponseBytes": 16384,
+      "maxDigestBytes": 8192,
+      "mcpTemplate": {
+        "transport": "stdio",
+        "readOnly": true,
+        "command": "npx",
+        "args": [
+          "-y",
+          "@cloutchaser/mcp-hn-algolia-readonly",
+          "--mode=read-only-pulse"
+        ],
+        "env": {},
+        "readOnlyToolAllowlist": [
+          "hn_search",
+          "hn_search_by_date",
+          "hn_get_item_thread",
+          "hn_get_user_profile"
+        ],
+        "forbiddenTools": [
+          "hn_submit_story",
+          "hn_post_comment",
+          "hn_vote_item"
+        ],
+        "browserPreviewArgs": [
+          "--headless=new",
+          "--use-mock-keychain",
+          "--password-store=basic"
+        ]
+      }
+    },
+    "reddit": {
+      "id": "reddit",
+      "platform": "reddit",
+      "displayName": "Reddit (OAuth Read-Only Thread Triage)",
+      "mode": "read-only-pulse",
+      "publishMode": "draft-only-human-gate",
+      "trustStep": 1,
+      "confirmGate": "PublishPublic",
+      "baseUrl": "https://oauth.reddit.com",
+      "auth": {
+        "kind": "oauth2-read-env",
+        "unauthenticatedPublicRead": false,
+        "scopes": [
+          "read"
+        ],
+        "envVars": [
+          "REDDIT_CLIENT_ID",
+          "REDDIT_CLIENT_SECRET",
+          "REDDIT_USER_AGENT"
+        ]
+      },
+      "allowedReadOperations": [
+        "mentions",
+        "replies",
+        "thread-context",
+        "search",
+        "GET /r/:subreddit/comments/:article",
+        "GET /search",
+        "GET /r/:subreddit/new",
+        "GET /api/info"
+      ],
+      "forbiddenMutatingOperations": [
+        "post",
+        "reply",
+        "dm",
+        "delete",
+        "retweet",
+        "upload",
+        "submit",
+        "comment",
+        "vote",
+        "edit",
+        "POST /api/submit",
+        "POST /api/comment",
+        "POST /api/compose",
+        "POST /api/del"
+      ],
+      "requiredEnvVars": [
+        "REDDIT_CLIENT_ID",
+        "REDDIT_CLIENT_SECRET",
+        "REDDIT_USER_AGENT"
+      ],
+      "optionalEnvVars": [],
+      "enclaveAllowed": false,
+      "maxRawResponseBytes": 16384,
+      "maxDigestBytes": 8192,
+      "mcpTemplate": {
+        "transport": "stdio",
+        "readOnly": true,
+        "command": "npx",
+        "args": [
+          "-y",
+          "@cloutchaser/mcp-reddit-readonly",
+          "--mode=read-only-pulse",
+          "--scope=read"
+        ],
+        "env": {
+          "REDDIT_CLIENT_ID": "${REDDIT_CLIENT_ID}",
+          "REDDIT_CLIENT_SECRET": "${REDDIT_CLIENT_SECRET}",
+          "REDDIT_USER_AGENT": "${REDDIT_USER_AGENT}"
+        },
+        "readOnlyToolAllowlist": [
+          "reddit_get_thread_comments",
+          "reddit_search_posts",
+          "reddit_list_subreddit_new",
+          "reddit_get_item_info"
+        ],
+        "forbiddenTools": [
+          "reddit_submit_post",
+          "reddit_post_comment",
+          "reddit_delete_thing",
+          "reddit_send_dm",
+          "reddit_vote"
+        ],
+        "browserPreviewArgs": [
+          "--headless=new",
+          "--use-mock-keychain",
+          "--password-store=basic"
+        ]
+      }
+    },
+    "youtube-data": {
+      "id": "youtube-data",
+      "platform": "youtube",
+      "displayName": "YouTube Data API v3 (Read-Only Metadata & Comments)",
+      "mode": "read-only-pulse",
+      "publishMode": "draft-only-human-gate",
+      "trustStep": 1,
+      "confirmGate": "PublishPublic",
+      "baseUrl": "https://www.googleapis.com/youtube/v3",
+      "auth": {
+        "kind": "api-key-env",
+        "unauthenticatedPublicRead": false,
+        "scopes": [
+          "youtube.readonly"
+        ],
+        "envVars": [
+          "YOUTUBE_API_KEY"
+        ]
+      },
+      "allowedReadOperations": [
+        "mentions",
+        "replies",
+        "thread-context",
+        "search",
+        "GET /videos",
+        "GET /commentThreads",
+        "GET /comments",
+        "GET /search"
+      ],
+      "forbiddenMutatingOperations": [
+        "post",
+        "reply",
+        "dm",
+        "delete",
+        "retweet",
+        "upload",
+        "insert",
+        "update",
+        "videos.insert",
+        "videos.update",
+        "videos.delete",
+        "commentThreads.insert",
+        "comments.insert",
+        "comments.delete",
+        "youtube.upload",
+        "youtube.force-ssl"
+      ],
+      "requiredEnvVars": [
+        "YOUTUBE_API_KEY"
+      ],
+      "optionalEnvVars": [],
+      "enclaveAllowed": false,
+      "maxRawResponseBytes": 16384,
+      "maxDigestBytes": 8192,
+      "mcpTemplate": {
+        "transport": "stdio",
+        "readOnly": true,
+        "command": "npx",
+        "args": [
+          "-y",
+          "@cloutchaser/mcp-youtube-readonly",
+          "--mode=read-only-pulse"
+        ],
+        "env": {
+          "YOUTUBE_API_KEY": "${YOUTUBE_API_KEY}"
+        },
+        "readOnlyToolAllowlist": [
+          "youtube_get_video_metadata",
+          "youtube_list_comment_threads",
+          "youtube_list_comment_replies",
+          "youtube_search_videos"
+        ],
+        "forbiddenTools": [
+          "youtube_upload_video",
+          "youtube_insert_comment",
+          "youtube_delete_comment",
+          "youtube_update_video"
+        ],
+        "browserPreviewArgs": [
+          "--headless=new",
+          "--use-mock-keychain",
+          "--password-store=basic"
+        ]
+      }
+    },
+    "x-api": {
+      "id": "x-api",
+      "platform": "x",
+      "displayName": "X API v2 (Read-Only Search, Mentions & Thread Lookup)",
+      "mode": "read-only-pulse",
+      "publishMode": "draft-only-human-gate",
+      "trustStep": 1,
+      "confirmGate": "PublishPublic",
+      "baseUrl": "https://api.x.com/2",
+      "auth": {
+        "kind": "bearer-env",
+        "unauthenticatedPublicRead": false,
+        "scopes": [
+          "tweet.read",
+          "users.read"
+        ],
+        "envVars": [
+          "X_BEARER_TOKEN"
+        ]
+      },
+      "allowedReadOperations": [
+        "mentions",
+        "replies",
+        "thread-context",
+        "search",
+        "GET /2/tweets/search/recent",
+        "GET /2/users/:id/mentions",
+        "GET /2/tweets/:id"
+      ],
+      "forbiddenMutatingOperations": [
+        "post",
+        "reply",
+        "dm",
+        "delete",
+        "retweet",
+        "upload",
+        "like",
+        "follow",
+        "mute",
+        "block",
+        "POST /2/tweets",
+        "DELETE /2/tweets/:id",
+        "POST /2/dm_conversations",
+        "POST /2/users/:id/retweets",
+        "tweet.write",
+        "dm.write"
+      ],
+      "requiredEnvVars": [
+        "X_BEARER_TOKEN"
+      ],
+      "optionalEnvVars": [],
+      "enclaveAllowed": false,
+      "maxRawResponseBytes": 16384,
+      "maxDigestBytes": 8192,
+      "mcpTemplate": {
+        "transport": "stdio",
+        "readOnly": true,
+        "command": "npx",
+        "args": [
+          "-y",
+          "@cloutchaser/mcp-x-readonly",
+          "--mode=read-only-pulse"
+        ],
+        "env": {
+          "X_BEARER_TOKEN": "${X_BEARER_TOKEN}"
+        },
+        "readOnlyToolAllowlist": [
+          "x_search_recent_posts",
+          "x_list_user_mentions",
+          "x_get_thread_context"
+        ],
+        "forbiddenTools": [
+          "x_create_post",
+          "x_reply_post",
+          "x_delete_post",
+          "x_retweet",
+          "x_send_dm",
+          "x_upload_media"
+        ],
+        "browserPreviewArgs": [
+          "--headless=new",
+          "--use-mock-keychain",
+          "--password-store=basic"
+        ]
+      }
+    }
+  }
+}
