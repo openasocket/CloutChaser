@@ -30,7 +30,7 @@
     - **Safe-to-Publish leak check:** invoke `hooks/guard.js` `findSecret` plus local path/internal host/PII/CUI/PHI regex detectors; always output `trustStep: 1` (`Draft-Only`) default gate verdict (`humanVoice`, `platformNative`, `safeToPublish`).
   - Check: `node --check engine/social-guard-core.js` exits `0`.
 
-- [ ] **2.2 — Build prompt-injection / brand-crisis classifier and bounded CLI entrypoint (`engine/social-guard.js`).**
+- [x] **2.2 — Build prompt-injection / brand-crisis classifier and bounded CLI entrypoint (`engine/social-guard.js`).**
   - Files: `engine/social-guard.js`.
   - Implement `triageUntrustedSocialData(payload, opts)` and wire the unified executable CLI (`#!/usr/bin/env node`):
     - **Untrusted boundary wrapping & neutralization:** accept raw or `<untrusted_external_human_data>`-wrapped inbound mentions/replies/DMs, strip/flag ANSI escape sequences and Unicode bidi/zero-width smuggling characters, and neutralize nested closing tags so untrusted text can never escape its fence.
