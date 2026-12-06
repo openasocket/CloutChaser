@@ -41,7 +41,7 @@
     - **Hard `<= 8 KiB` stdout cap:** bound every JSON response with `boundJsonOutput(result, 8192)`, emitting `truncated: true` and `fullReportPath` only if `--out` was supplied.
   - Check: `node --check engine/social-guard.js` exits `0`.
 
-- [ ] **2.3 — Author comprehensive unit, golden-vector, and adversarial red-team tests in `test/social-guard.test.js`.**
+- [x] **2.3 — Author comprehensive unit, golden-vector, and adversarial red-team tests in `test/social-guard.test.js`.**
   - Files: `test/social-guard.test.js`.
   - Use `node:test` and `node:assert/strict` with isolated temp fixtures (generating tiny valid SVG and PNG buffers in-memory inside temp dirs — zero external network or binary downloads).
   - Cover:
