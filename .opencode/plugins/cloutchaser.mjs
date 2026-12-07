@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 const pluginDir = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
+const { readRegularFileBounded } = require('../../lib/fs-safe.js');
 const {
   defaultLevel,
   defaultPersona,
@@ -87,10 +88,25 @@ export function assembleContextPayload(workspaceRoot = process.cwd(), env = proc
   return blocks.filter(Boolean).join('\n\n');
 }
 
+function extractYamlFrontmatter(raw) {
+  const s = String(raw || '').replace(/\r\n/g, '\n');
+  if (!s.startsWith('---')) return { frontmatter: '', body: s };
+  const firstNl = s.indexOf('\n');
+  if (firstNl === -1) return { frontmatter: '', body: s };
+  if (s.slice(3, firstNl).trim() !== '') return { frontmatter: '', body: s };
+  const closeIdx = s.indexOf('\n---', firstNl);
+  if (closeIdx === -1) return { frontmatter: '', body: s };
+  const afterClose = closeIdx + 4;
+  return {
+    frontmatter: s.slice(firstNl + 1, closeIdx),
+    body: s.slice(afterClose).trimStart(),
+  };
+}
+
 function parseFrontmatterDescription(raw, fallback) {
-  const fm = raw.match(/^---\s*\n([\s\S]*?)\n---/);
-  if (!fm) return fallback;
-  const desc = fm[1].match(/^description:\s*(.+)$/m);
+  const { frontmatter } = extractYamlFrontmatter(raw);
+  if (!frontmatter) return fallback;
+  const desc = frontmatter.match(/^description:\s*(.+)$/m);
   if (!desc) return fallback;
   return desc[1].trim().replace(/^["']|["']$/g, '') || fallback;
 }
@@ -105,13 +121,13 @@ export function loadBundledSkills() {
       .map((ent) => {
         const skillPath = path.join(rootSkillsDir, ent.name, 'SKILL.md');
         if (!fs.existsSync(skillPath)) return null;
-        const raw = fs.readFileSync(skillPath, 'utf8');
+        const raw = readRegularFileBounded(skillPath, 512 * 1024, `skill ${ent.name}/SKILL.md`, rootSkillsDir);
         return {
           id: ent.name,
           name: ent.name,
           description: parseFrontmatterDescription(raw, `CloutChaser skill (${ent.name})`),
           path: skillPath,
-          content: raw.replace(/^---[\s\S]*?---\s*/, '').trim(),
+          content: extractYamlFrontmatter(raw).body.trim(),
         };
       })
       .filter(Boolean);

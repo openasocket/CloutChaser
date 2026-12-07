@@ -350,6 +350,20 @@ function upsertFencedBlock(content, block) {
   return `${trimmed}\n\n${block}\n`;
 }
 
+function trimTrailingBlankLines(str) {
+  let end = str.length;
+  let sawNewline = false;
+  while (end > 0 && str[end - 1] === '\n') {
+    sawNewline = true;
+    end -= 1;
+    if (end > 0 && str[end - 1] === '\r') end -= 1;
+  }
+  if (sawNewline) {
+    while (end > 0 && (str[end - 1] === ' ' || str[end - 1] === '\t')) end -= 1;
+  }
+  return str.slice(0, end);
+}
+
 function removeFencedBlock(content) {
   let updated = content;
   let removed = false;
@@ -361,7 +375,7 @@ function removeFencedBlock(content) {
     removed = true;
     const before = updated.slice(0, startIdx);
     const after = updated.slice(endIdx + RULE_BLOCK_END.length);
-    const beforeTrimmed = before.replace(/[ \t]*(?:\r?\n)+$/, '');
+    const beforeTrimmed = trimTrailingBlankLines(before);
     const afterTrimmed = after.replace(/^[ \t]*(?:\r?\n)+/, '');
     if (beforeTrimmed && afterTrimmed) {
       const sep = /\r?\n\r?\n$/.test(before) || /^\r?\n\r?\n/.test(after) ? '\n\n' : '\n';

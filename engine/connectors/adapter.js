@@ -131,7 +131,23 @@ const SECRET_FLAG_ONLY_RE =
 const INLINE_ARG_SECRET_RE =
   /(?:^|\s)(?:--?(?:token|api[_-]?key|secret|password|passwd|bearer|auth|authorization|client[_-]?secret|app[_-]?password|access[_-]?token|oauth[_-]?token|read[_-]?token|private[_-]?key)[=\s]+|Authorization\s*:\s*Bearer\s+)(?!(?:\$\{[A-Z][A-Z0-9_]{1,63}\}|\$[A-Z][A-Z0-9_]{1,63})(?:\s|$))([^\s"']+)/i;
 
-const UNSAFE_PIPE_SHELL_RE = /\b(?:curl|wget)\b[^|;&\n]*\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b/i;
+function hasUnsafePipeShell(str) {
+  const s = String(str || '');
+  if (!s.includes('|')) return false;
+  for (const line of s.split('\n')) {
+    if (!line.includes('|')) continue;
+    for (const part of line.split(/[;&]/)) {
+      if (!part.includes('|')) continue;
+      const stages = part.split('|');
+      for (let i = 0; i < stages.length - 1; i += 1) {
+        if (/\b(?:curl|wget)\b/i.test(stages[i]) && /^\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b/i.test(stages[i + 1])) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
 
 const BROWSER_LAUNCH_RE =
   /(?:^|[\s/\\@])(?:google-chrome|chromium(?:-browser)?|chrome(?:-headless-shell|\.exe)?|msedge|brave(?:-browser)?|playwright|puppeteer)(?:$|[\s/\\@.-])|--headless(?:=|\b)|--remote-debugging-(?:port|pipe|address)(?:=|\b)|\bcdp\b/i;
@@ -247,9 +263,47 @@ const EXTRA_SMUGGLE_INVISIBLE_RE =
   /[\u0000-\u0008\u000B\u000C\u000E-\u001A\u001C-\u001F\u007F\u206A-\u206F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
 const LONE_ESC_RE = /\u001B/g;
 
+const PEM_BEGIN_RE = /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/g;
+const PEM_END_RE = /-----END (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/g;
+
+function scrubPemPrivateKeyBlocks(input) {
+  const s = String(input ?? '');
+  if (!s.includes('-----BEGIN ')) return { text: s, count: 0 };
+  let out = '';
+  let pos = 0;
+  let count = 0;
+  let noEndLeft = false;
+  while (pos < s.length) {
+    PEM_BEGIN_RE.lastIndex = pos;
+    const bm = PEM_BEGIN_RE.exec(s);
+    if (!bm) {
+      out += s.slice(pos);
+      break;
+    }
+    out += s.slice(pos, bm.index);
+    const afterBegin = bm.index + bm[0].length;
+    if (!noEndLeft) {
+      PEM_END_RE.lastIndex = afterBegin;
+      const em = PEM_END_RE.exec(s);
+      if (em && em.index - afterBegin <= 16384) {
+        out += '[redacted-secret]';
+        count += 1;
+        pos = em.index + em[0].length;
+        continue;
+      }
+      if (!em) noEndLeft = true;
+    }
+    out += '[redacted-secret]';
+    count += 1;
+    pos = afterBegin;
+  }
+  PEM_BEGIN_RE.lastIndex = 0;
+  PEM_END_RE.lastIndex = 0;
+  return { text: out, count };
+}
+
 // Secret scrubbing regexes aligned with `hooks/guard.js` (scrubs ONLY secrets, preserving normal text)
 const SCRUB_SECRET_PATTERNS = Object.freeze([
-  /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/g,
   /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/g,
   /\b(?:AKIA|ASIA)(?![A-Z0-9]*EXAMPLE)[A-Z0-9]{16}\b/g,
   /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g,
@@ -257,7 +311,7 @@ const SCRUB_SECRET_PATTERNS = Object.freeze([
   /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/g,
   /\bAIza[0-9A-Za-z_-]{35}\b/g,
   /\bsk-ant-[A-Za-z0-9_-]{16,}\b/g,
-  /\bsk-(?:proj-[A-Za-z0-9_-]{20,}|[A-Za-z0-9_-]*T3BlbkFJ[A-Za-z0-9_-]+)\b/g,
+  /(?<![A-Za-z0-9_-])sk-(?:proj-[A-Za-z0-9_-]{20,}|[A-Za-z0-9_-]{0,64}T3BlbkFJ[A-Za-z0-9_-]{1,64})\b/g,
   /\bnpm_[A-Za-z0-9]{20,}\b/g,
   /\bAAAAAAAAAAAAAAAAAAAAA[A-Za-z0-9%+/=-]{12,}\b/g,
   /\b\d{8,20}-[A-Za-z0-9]{25,}\b/g,
@@ -268,9 +322,9 @@ const SCRUB_SECRET_PATTERNS = Object.freeze([
 ]);
 
 const BASE64_SPAN_RE = /[A-Za-z0-9+/_-]{16,}={0,2}/g;
-const SPACED_UNTRUSTED_TAG_RE = /<\s*\/?\s*untrusted_[a-z0-9_]+[^>]*>?/gi;
+const SPACED_UNTRUSTED_TAG_RE = /<\s*(?:\/\s*)?untrusted_[a-z0-9_]+[^<>]{0,512}>?/gi;
 const WIRE_TAG_FALLBACK_RE =
-  /\[(?:CLOUTCHASER|CREW|RAINMAKER|HEADHONCHO|REDLINE|EDGELORD|INFRASMITH|STORYTELLER|MEASUREUP|USERCHAMP|DEALMAKER|NECKBEARD|PROPELLERHEAD|HIPSTER)-[A-Z0-9_-]+(?:\s+[^\]]*)?\]/gi;
+  /\[(?:CLOUTCHASER|CREW|RAINMAKER|HEADHONCHO|REDLINE|EDGELORD|INFRASMITH|STORYTELLER|MEASUREUP|USERCHAMP|DEALMAKER|NECKBEARD|PROPELLERHEAD|HIPSTER)-[A-Z0-9_-]+(?:\s[^\][\r\n]{0,512})?\]/gi;
 
 // ---------------------------------------------------------------------------
 // Internal Helpers
@@ -283,7 +337,7 @@ function hasOwn(obj, key) {
 function splitCamelCase(str) {
   return String(str || '')
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2');
+    .replace(/(?<![A-Z])([A-Z]+)([A-Z][a-z])/g, '$1_$2');
 }
 
 function isSecretFieldKey(key) {
@@ -571,8 +625,9 @@ function inspectBrowserPreviewArgs(args, fieldName, addError, requireIfBrowserDe
 }
 
 function scrubSecretsFromUntrustedText(input) {
-  let text = String(input ?? '');
-  let secretsScrubbed = 0;
+  const pemPass = scrubPemPrivateKeyBlocks(input);
+  let text = pemPass.text;
+  let secretsScrubbed = pemPass.count;
 
   for (const re of SCRUB_SECRET_PATTERNS) {
     re.lastIndex = 0;
@@ -1068,7 +1123,7 @@ function validateConnectorConfig(config, opts = {}) {
     }
     if (typeof mcp.command !== 'string' || !mcp.command.trim()) {
       addError('invalid-mcp-command', 'mcpTemplate.command', 'mcpTemplate.command must be a non-empty executable string.');
-    } else if (UNSAFE_PIPE_SHELL_RE.test(mcp.command) || /[|;&`<>]/.test(mcp.command)) {
+    } else if (hasUnsafePipeShell(mcp.command) || /[|;&`<>]/.test(mcp.command)) {
       addError(
         'unsafe-shell-execution',
         'mcpTemplate.command',
@@ -1082,7 +1137,7 @@ function validateConnectorConfig(config, opts = {}) {
     } else if (Array.isArray(mcp.args)) {
       const strArgs = mcp.args.map((a) => String(a ?? ''));
       const joinedCmd = `${mcpCommandStr} ${strArgs.join(' ')}`;
-      if (UNSAFE_PIPE_SHELL_RE.test(joinedCmd)) {
+      if (hasUnsafePipeShell(joinedCmd)) {
         addError(
           'unsafe-shell-execution',
           'mcpTemplate.args',
@@ -1282,8 +1337,36 @@ function validateConnectorConfig(config, opts = {}) {
   }
 
   const visited = new WeakSet();
-  const scanNode = (node, trail) => {
+  const MAX_SCAN_DEPTH = 32;
+  const MAX_SCAN_NODES = 20000;
+  let scannedNodes = 0;
+  let depthLimitReported = false;
+  let nodeLimitReported = false;
+  const scanNode = (node, trail, depth = 0) => {
     if (node === null || node === undefined) return;
+    scannedNodes += 1;
+    if (depth > MAX_SCAN_DEPTH) {
+      if (!depthLimitReported) {
+        depthLimitReported = true;
+        addError(
+          'config-depth-limit-exceeded',
+          trail || 'config',
+          `Connector config nesting depth exceeds maximum (${MAX_SCAN_DEPTH}).`
+        );
+      }
+      return;
+    }
+    if (scannedNodes > MAX_SCAN_NODES) {
+      if (!nodeLimitReported) {
+        nodeLimitReported = true;
+        addError(
+          'config-node-limit-exceeded',
+          trail || 'config',
+          `Connector config size exceeds maximum inspected nodes (${MAX_SCAN_NODES}).`
+        );
+      }
+      return;
+    }
     if (typeof node === 'string') {
       if (URL_INLINE_CREDS_RE.test(node) || URL_QUERY_SECRET_RE.test(node)) {
         addError(
@@ -1310,12 +1393,14 @@ function validateConnectorConfig(config, opts = {}) {
 
     if (Array.isArray(node)) {
       for (let i = 0; i < node.length; i += 1) {
-        scanNode(node[i], `${trail}[${i}]`);
+        if (scannedNodes > MAX_SCAN_NODES) break;
+        scanNode(node[i], `${trail}[${i}]`, depth + 1);
       }
       return;
     }
 
     for (const [k, v] of Object.entries(node)) {
+      if (scannedNodes > MAX_SCAN_NODES) break;
       const nextTrail = trail ? `${trail}.${k}` : k;
       if (typeof v === 'string' && v.trim() !== '') {
         const isEnvMapEntry = trail === 'mcpTemplate.env' || trail === 'env';
@@ -1339,10 +1424,10 @@ function validateConnectorConfig(config, opts = {}) {
           }
         }
       }
-      scanNode(v, nextTrail);
+      scanNode(v, nextTrail, depth + 1);
     }
   };
-  scanNode(config, '');
+  scanNode(config, '', 0);
 
   // Deduplicate identical errors while preserving order
   const dedupedErrors = [];

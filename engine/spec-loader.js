@@ -864,7 +864,87 @@ function truncateUtf8Safe(str, maxBytes) {
   return out + suffix;
 }
 
-function compactValue(value, maxStrBytes, maxArrayItems, maxObjKeys, maxDepth, depth = 0, seen = new WeakSet()) {
+const MAX_COMPACT_NODES = 10000;
+const MAX_STAGE2_KEYS = 256;
+const MAX_PREFLIGHT_NODES = 4096;
+const MAX_PREFLIGHT_DEPTH = 32;
+const MAX_PREFLIGHT_BYTES = 256 * 1024;
+
+/**
+ * Bounded O(1)-capped preflight traversal before calling native `JSON.stringify(obj)`.
+ * Prevents exponential shared-reference DAGs (e.g. 2^30 virtual paths without cycles)
+ * or massive objects from hanging or OOMing `JSON.stringify` prior to compaction.
+ */
+function preflightSerializeBudget(root, maxNodes = MAX_PREFLIGHT_NODES, maxDepth = MAX_PREFLIGHT_DEPTH, maxBytes = MAX_PREFLIGHT_BYTES) {
+  let nodes = 0;
+  let estBytes = 0;
+  const active = new WeakSet();
+
+  function walk(val, depth) {
+    nodes += 1;
+    if (nodes > maxNodes || depth > maxDepth || estBytes > maxBytes) {
+      return false;
+    }
+    if (val === null || typeof val === 'boolean') {
+      estBytes += 5;
+      return estBytes <= maxBytes;
+    }
+    if (typeof val === 'number') {
+      estBytes += 12;
+      return estBytes <= maxBytes;
+    }
+    if (typeof val === 'string') {
+      estBytes += val.length + 2;
+      return estBytes <= maxBytes;
+    }
+    if (typeof val !== 'object') {
+      estBytes += 8;
+      return estBytes <= maxBytes;
+    }
+    if (active.has(val)) {
+      return false;
+    }
+    active.add(val);
+    try {
+      if (Array.isArray(val)) {
+        estBytes += 2;
+        for (let i = 0; i < val.length; i += 1) {
+          estBytes += 1;
+          if (!walk(val[i], depth + 1)) return false;
+        }
+        return true;
+      }
+      const keys = Object.keys(val);
+      estBytes += 2;
+      for (let i = 0; i < keys.length; i += 1) {
+        const k = keys[i];
+        estBytes += k.length + 4;
+        if (!walk(val[k], depth + 1)) return false;
+      }
+      return true;
+    } finally {
+      active.delete(val);
+    }
+  }
+
+  const ok = walk(root, 0);
+  return { ok, estBytes, nodes };
+}
+
+function compactValue(
+  value,
+  maxStrBytes,
+  maxArrayItems,
+  maxObjKeys,
+  maxDepth,
+  depth = 0,
+  seen = new WeakSet(),
+  nodeBudget = { count: 0 }
+) {
+  if (nodeBudget.count >= MAX_COMPACT_NODES) {
+    return '[Truncated]';
+  }
+  nodeBudget.count += 1;
   if (value === null || typeof value === 'boolean' || typeof value === 'number') {
     return typeof value === 'number' && !Number.isFinite(value) ? null : value;
   }
@@ -889,7 +969,8 @@ function compactValue(value, maxStrBytes, maxArrayItems, maxObjKeys, maxDepth, d
       const slice = value.slice(0, maxArrayItems);
       const out = [];
       for (const item of slice) {
-        const compacted = compactValue(item, maxStrBytes, maxArrayItems, maxObjKeys, maxDepth, depth + 1, seen);
+        if (nodeBudget.count >= MAX_COMPACT_NODES) break;
+        const compacted = compactValue(item, maxStrBytes, maxArrayItems, maxObjKeys, maxDepth, depth + 1, seen, nodeBudget);
         out.push(compacted === undefined ? null : compacted);
       }
       return out;
@@ -898,8 +979,8 @@ function compactValue(value, maxStrBytes, maxArrayItems, maxObjKeys, maxDepth, d
     const out = {};
     let count = 0;
     for (const k of keys) {
-      if (count >= maxObjKeys) break;
-      const compacted = compactValue(value[k], maxStrBytes, maxArrayItems, maxObjKeys, maxDepth, depth + 1, seen);
+      if (count >= maxObjKeys || nodeBudget.count >= MAX_COMPACT_NODES) break;
+      const compacted = compactValue(value[k], maxStrBytes, maxArrayItems, maxObjKeys, maxDepth, depth + 1, seen, nodeBudget);
       if (compacted !== undefined) {
         out[k] = compacted;
         count += 1;
@@ -926,19 +1007,24 @@ function boundJsonOutput(obj, maxBytes = MAX_QUERY_OUTPUT_BYTES) {
   }
   const budget = Math.min(maxBytes, MAX_QUERY_OUTPUT_BYTES);
 
-  let raw;
-  try {
-    raw = obj === undefined ? 'null' : JSON.stringify(obj);
-  } catch {
-    raw = JSON.stringify(compactValue(obj, 512, 32, 64, 6));
-  }
-  if (raw === undefined) {
-    raw = 'null';
-  }
-
-  const originalBytes = Buffer.byteLength(raw, 'utf8');
-  if (originalBytes <= budget) {
-    return raw;
+  let originalBytes;
+  const preflight = preflightSerializeBudget(obj);
+  if (preflight.ok) {
+    let raw;
+    try {
+      raw = obj === undefined ? 'null' : JSON.stringify(obj);
+    } catch {
+      raw = JSON.stringify(compactValue(obj, 512, 32, 64, 6));
+    }
+    if (raw === undefined) {
+      raw = 'null';
+    }
+    originalBytes = Buffer.byteLength(raw, 'utf8');
+    if (originalBytes <= budget) {
+      return raw;
+    }
+  } else {
+    originalBytes = Math.max(budget + 1, preflight.estBytes);
   }
 
   const fullReportPath =
@@ -1002,18 +1088,24 @@ function boundJsonOutput(obj, maxBytes = MAX_QUERY_OUTPUT_BYTES) {
       }
     }
     for (const k of Object.keys(obj)) {
+      if (orderedKeys.length >= MAX_STAGE2_KEYS) break;
       if (!seenKeys.has(k)) {
         orderedKeys.push(k);
         seenKeys.add(k);
       }
     }
 
+    let currentBytes = Buffer.byteLength(JSON.stringify(greedy), 'utf8');
+    let inspected = 0;
     for (const k of orderedKeys) {
+      if (inspected >= MAX_STAGE2_KEYS || currentBytes >= budget - 6) break;
+      inspected += 1;
       const compactedVal = compactValue(obj[k], 96, 4, 8, 2);
       if (compactedVal === undefined) continue;
-      const trial = { ...greedy, [k]: compactedVal };
-      if (Buffer.byteLength(JSON.stringify(trial), 'utf8') <= budget) {
+      const entryDelta = Buffer.byteLength(`,${JSON.stringify(k)}:${JSON.stringify(compactedVal)}`, 'utf8');
+      if (currentBytes + entryDelta <= budget) {
         greedy[k] = compactedVal;
+        currentBytes += entryDelta;
       }
     }
 

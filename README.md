@@ -26,7 +26,7 @@
   <img src="https://img.shields.io/badge/safety-Draft--Only%20%2B%20Crisis%20Breaker-10b981?style=flat-square&labelColor=0b0e1a&color=10b981" alt="Draft-Only Default and Crisis Breaker">
   <img src="https://img.shields.io/badge/harnesses-9%20Harnesses-38bdf8?style=flat-square&labelColor=0b0e1a&color=38bdf8" alt="9 Harnesses">
   <img src="https://img.shields.io/badge/node-%3E%3D%2018-f59e0b?style=flat-square&labelColor=0b0e1a&color=f59e0b" alt="Node >= 18">
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/version-v0.2.0%20%C2%B7%20AGPL--3.0-6366f1?style=flat-square&labelColor=0b0e1a&color=6366f1" alt="v0.2.0 AGPL-3.0-only"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/version-v0.2.1%20%C2%B7%20AGPL--3.0-6366f1?style=flat-square&labelColor=0b0e1a&color=6366f1" alt="v0.2.1 AGPL-3.0-only"></a>
 </p>
 
 <p align="center">

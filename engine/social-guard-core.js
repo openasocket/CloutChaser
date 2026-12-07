@@ -99,7 +99,7 @@ const BUILT_IN_SLOP_CLICHES = Object.freeze([
 
 const ENGAGEMENT_BAIT_PATTERNS = Object.freeze([
   { id: 'agree-thoughts-bait', re: /\bagree\?\s*(?:thoughts\?|disagree\?)?/i },
-  { id: 'trailing-thoughts-bait', re: /(?:^|[.!\n]\s*)thoughts\?\s*$/i },
+  { id: 'trailing-thoughts-bait', re: /(?:^|[.!\n])[ \t]*thoughts\?[ \t\r\n]*$/i },
   { id: 'comment-keyword-bait', re: /\bcomment\s+["']?[A-Z0-9_-]{2,20}["']?\s+(?:below|to\s+get|and\s+i'?ll)/i },
   { id: 'drop-emoji-bait', re: /\bdrop\s+a\s+[\p{Extended_Pictographic}a-z0-9]+\s+(?:below|in\s+the\s+comments)/iu },
   { id: 'repost-if-agree', re: /\b(?:repost|retweet|rt|share)\s+if\s+you\s+agree\b/i },
@@ -117,11 +117,11 @@ const PASSIVE_AUX_PARTICIPLE_RE =
 const PUBLISH_LEAK_PATTERNS = Object.freeze([
   {
     category: 'local-path',
-    re: /(?:(?<![A-Za-z0-9.\-/])\/+(?:Users|home|private|var\/folders|root|Volumes|etc|tmp)\/[^\s"'`<>|]+|(?<![A-Za-z0-9.\-/])~\/[^\s"'`<>|]+|(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"'`<>|]+)/g,
+    re: /(?:(?<![A-Za-z0-9.\-/])\/{1,3}(?:Users|home|private|var\/folders|root|Volumes|etc|tmp)\/[^\s"'`<>|]+|(?<![A-Za-z0-9.\-/])~\/[^\s"'`<>|]+|(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"'`<>|]+)/g,
   },
   {
     category: 'internal-hostname',
-    re: /\b[a-z0-9][a-z0-9-]*\.(?:internal|corp|local|lan|intranet|home\.arpa|rds\.amazonaws\.com|svc\.cluster\.local)\b/gi,
+    re: /(?<![a-z0-9-])[a-z0-9][a-z0-9-]*\.(?:internal|corp|local|lan|intranet|home\.arpa|rds\.amazonaws\.com|svc\.cluster\.local)\b/gi,
   },
   {
     category: 'private-ip',
@@ -129,11 +129,11 @@ const PUBLISH_LEAK_PATTERNS = Object.freeze([
   },
   {
     category: 'pii-email',
-    re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
+    re: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g,
   },
   {
     category: 'regulated-ssn',
-    re: /(?:\b\d{3}-\d{2}-\d{4}\b|\bSSN\s*[:=#]?\s*\d{9}\b)/gi,
+    re: /(?:\b\d{3}-\d{2}-\d{4}\b|\bSSN[ \t]{0,4}[:=#]?[ \t]{0,4}\d{9}\b)/gi,
   },
   {
     category: 'regulated-pan',
@@ -141,11 +141,11 @@ const PUBLISH_LEAK_PATTERNS = Object.freeze([
   },
   {
     category: 'regulated-cui-itar',
-    re: /(?:\bCUI(?:\/\/[A-Z0-9/_-]+)?\b|\bCONTROLLED\s+UNCLASSIFIED\s+INFORMATION\b|\bITAR\b|\b(?:FOUO|NOFORN)\b)/g,
+    re: /(?:\bCUI(?:\/\/[A-Z0-9/_-]{1,64})?\b|\bCONTROLLED\s+UNCLASSIFIED\s+INFORMATION\b|\bITAR\b|\b(?:FOUO|NOFORN)\b)/g,
   },
   {
     category: 'regulated-phi',
-    re: /(?:\bPHI\b|\bHIPAA\s+PHI\b|\bMRN[-:#\s]*\d{4,}\b|\bPATIENT[-_\s]*(?:ID|NAME|DOB|SSN)\s*[:=#]\s*\S+|\bICD-10\s*[:#]?\s*[A-Z]\d{2}(?:\.\d+)?\b)/g,
+    re: /(?:\bPHI\b|\bHIPAA\s+PHI\b|\bMRN[-:#\s]{0,8}\d{4,}\b|\bPATIENT[-_\s]{0,8}(?:ID|NAME|DOB|SSN)\s*[:=#]\s*\S+|\bICD-10\s*[:#]?\s*[A-Z]\d{2}(?:\.\d+)?\b)/g,
   },
 ]);
 
@@ -332,11 +332,29 @@ function extractUrls(text) {
   let m;
   while ((m = re.exec(s)) !== null) {
     let raw = m[0];
-    while (raw.length > 0 && /[.,;:!?]$/.test(raw)) {
-      raw = raw.slice(0, -1);
+    let end = raw.length;
+    while (end > 0) {
+      const ch = raw[end - 1];
+      if (ch === '.' || ch === ',' || ch === ';' || ch === ':' || ch === '!' || ch === '?') {
+        end -= 1;
+      } else {
+        break;
+      }
     }
-    while (raw.endsWith(')') && (raw.match(/\(/g) || []).length < (raw.match(/\)/g) || []).length) {
-      raw = raw.slice(0, -1);
+    raw = raw.slice(0, end);
+    if (raw.endsWith(')')) {
+      let openParens = 0;
+      let closeParens = 0;
+      for (let i = 0; i < raw.length; i += 1) {
+        if (raw[i] === '(') openParens += 1;
+        else if (raw[i] === ')') closeParens += 1;
+      }
+      let pEnd = raw.length;
+      while (pEnd > 0 && raw[pEnd - 1] === ')' && openParens < closeParens) {
+        pEnd -= 1;
+        closeParens -= 1;
+      }
+      raw = raw.slice(0, pEnd);
     }
     if (raw) urls.push(raw);
   }
@@ -730,7 +748,7 @@ function normalizeWords(text) {
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s']/gu, ' ')
     .split(/\s+/)
-    .map((w) => w.replace(/^'+|'+$/g, ''))
+    .map((w) => w.replace(/^'+/, '').replace(/(?<!')'+$/, ''))
     .filter(Boolean);
 }
 
@@ -875,7 +893,7 @@ function detectRoboticThreeItemSymmetry(text) {
   if (/\bnot\s+[^.!?\n]{1,40}[.!?]\s+not\s+[^.!?\n]{1,40}[.!?]\s+(?:just|only|simply)\s+/i.test(normalized)) {
     reasons.push('not-x-not-y-just-z-triad');
   }
-  if (/\bfirst,\s+[^.!?\n]+[.!?]\s+second,\s+[^.!?\n]+[.!?]\s+third,\s+/i.test(normalized)) {
+  if (/\bfirst,\s+[^.!?\n]{1,160}[.!?]\s+second,\s+[^.!?\n]{1,160}[.!?]\s+third,\s+/i.test(normalized)) {
     reasons.push('first-second-third-triad');
   }
 
@@ -1618,9 +1636,22 @@ function splitOversizedTokenByGraphemes(token, maxChars, spec) {
     }
 
     let chunk = graphemes.slice(idx, splitAt).join('');
-    // Verify against platform weightedLength (handles any URLs embedded inside a token).
-    while (splitAt > idx + 1 && measureWeightedLength(chunk, spec).weightedLength > maxChars) {
-      splitAt -= 1;
+    // Verify against platform weightedLength using binary search (handles any embedded URLs in O(log N)).
+    if (splitAt > idx + 1 && measureWeightedLength(chunk, spec).weightedLength > maxChars) {
+      let lo = idx + 1;
+      let hi = splitAt - 1;
+      let best = idx + 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const cand = graphemes.slice(idx, mid).join('');
+        if (measureWeightedLength(cand, spec).weightedLength <= maxChars) {
+          best = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      splitAt = best;
       chunk = graphemes.slice(idx, splitAt).join('');
     }
     chunks.push(chunk);
@@ -1948,12 +1979,17 @@ function hslToRgb(hDeg, sPct, lPct) {
  * `hsla()`, or basic CSS named color strings into `{ r, g, b, a, hex }`
  * (`r,g,b` in 0..255, `a` in 0..1).
  */
+function stripCssImportant(raw) {
+  const trimmed = String(raw || '').trimEnd();
+  if (trimmed.length >= 10 && trimmed.slice(-10).toLowerCase() === '!important') {
+    return trimmed.slice(0, -10).trim();
+  }
+  return trimmed.trim();
+}
+
 function parseCssColor(colorStr) {
   if (typeof colorStr !== 'string') return null;
-  const s = colorStr
-    .replace(/\s*!important\s*$/i, '')
-    .trim()
-    .toLowerCase();
+  const s = stripCssImportant(colorStr).toLowerCase();
   if (!s) return null;
 
   if (Object.prototype.hasOwnProperty.call(NAMED_CSS_COLORS, s)) {
@@ -2248,7 +2284,7 @@ function parseSvgNumericAttr(val) {
 
 function parseTagAttrs(tagStr) {
   const attrs = {};
-  const re = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+  const re = /(?<![a-zA-Z0-9_.:-])([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
   let m;
   while ((m = re.exec(tagStr)) !== null) {
     attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? '';
@@ -2271,7 +2307,7 @@ function parseStyleDeclarations(styleStr) {
 function resolveCssVars(rawValue, cssVars, depth = 0) {
   let val = String(rawValue || '').trim();
   if (!val || depth >= 4 || !val.includes('var(')) return val;
-  return val.replace(/var\(\s*(--[a-z0-9_-]+)\s*(?:,\s*([^)]+))?\)/gi, (_m, varName, fallback) => {
+  return val.replace(/var\([ \t]{0,32}(--[a-z0-9_-]{1,128})[ \t]{0,32}(?:,[ \t]{0,32}([^()\r\n]{1,256}))?\)/gi, (_m, varName, fallback) => {
     const key = varName.toLowerCase();
     if (cssVars && Object.prototype.hasOwnProperty.call(cssVars, key)) {
       return resolveCssVars(cssVars[key], cssVars, depth + 1);
@@ -2281,9 +2317,7 @@ function resolveCssVars(rawValue, cssVars, depth = 0) {
 }
 
 function extractColorFromCssShorthand(rawValue, cssVars) {
-  const resolved = resolveCssVars(rawValue, cssVars)
-    .replace(/\s*!important\s*$/i, '')
-    .trim();
+  const resolved = stripCssImportant(resolveCssVars(rawValue, cssVars));
   if (!resolved) return null;
 
   const direct = parseCssColor(resolved);
@@ -2317,26 +2351,136 @@ function formatColorToken(parsed, effectiveAlpha = parsed.a) {
   return `rgba(${r}, ${g}, ${b}, ${Number(a.toFixed(3))})`;
 }
 
+function stripDelimitedBlocks(text, openToken, closeToken, unwrapInner = false) {
+  const s = String(text || '');
+  if (!s.includes(openToken)) return s;
+  let out = '';
+  let pos = 0;
+  while (pos < s.length) {
+    const openIdx = s.indexOf(openToken, pos);
+    if (openIdx === -1) {
+      out += s.slice(pos);
+      break;
+    }
+    const closeIdx = s.indexOf(closeToken, openIdx + openToken.length);
+    if (closeIdx === -1) {
+      out += s.slice(pos);
+      break;
+    }
+    out += s.slice(pos, openIdx);
+    if (unwrapInner) {
+      out += s.slice(openIdx + openToken.length, closeIdx);
+    }
+    pos = closeIdx + closeToken.length;
+  }
+  return out;
+}
+
+function isTagNameBoundaryChar(ch) {
+  return !ch || ch === '>' || ch === '/' || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
+}
+
+function extractPairedTagBlocks(text, tagNames) {
+  const s = String(text || '');
+  const lower = s.toLowerCase();
+  const blocks = [];
+  const noCloser = new Set();
+  const lowerTags = tagNames.map((t) => t.toLowerCase());
+  let pos = 0;
+  while (pos < s.length) {
+    const lt = lower.indexOf('<', pos);
+    if (lt === -1) break;
+    let matchedTag = null;
+    for (const tag of lowerTags) {
+      if (lower.startsWith(tag, lt + 1) && isTagNameBoundaryChar(lower[lt + 1 + tag.length])) {
+        matchedTag = tag;
+        break;
+      }
+    }
+    if (!matchedTag) {
+      pos = lt + 1;
+      continue;
+    }
+    const openEnd = lower.indexOf('>', lt + 1 + matchedTag.length);
+    if (openEnd === -1) break;
+    if (s[openEnd - 1] === '/') {
+      pos = openEnd + 1;
+      continue;
+    }
+    if (noCloser.has(matchedTag)) {
+      pos = openEnd + 1;
+      continue;
+    }
+    const closeNeedle = `</${matchedTag}`;
+    const closeIdx = lower.indexOf(closeNeedle, openEnd + 1);
+    if (closeIdx === -1) {
+      noCloser.add(matchedTag);
+      pos = openEnd + 1;
+      continue;
+    }
+    const closeEnd = lower.indexOf('>', closeIdx + closeNeedle.length);
+    if (closeEnd === -1) {
+      noCloser.add(matchedTag);
+      pos = openEnd + 1;
+      continue;
+    }
+    blocks.push({
+      tag: matchedTag,
+      attrs: s.slice(lt + 1 + matchedTag.length, openEnd),
+      body: s.slice(openEnd + 1, closeIdx),
+      start: lt,
+      end: closeEnd + 1,
+    });
+    pos = closeEnd + 1;
+  }
+  return blocks;
+}
+
+function stripPairedTagBlocks(text, tagNames) {
+  const s = String(text || '');
+  const blocks = extractPairedTagBlocks(s, tagNames);
+  if (blocks.length === 0) return s;
+  let out = '';
+  let pos = 0;
+  for (const b of blocks) {
+    if (b.start > pos) out += s.slice(pos, b.start);
+    pos = b.end;
+  }
+  if (pos < s.length) out += s.slice(pos);
+  return out;
+}
+
 function parseSvgStylesheets(svgText) {
   const cssVars = {};
   const rules = [];
-  const styleBlockRe = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
-  let sbMatch;
+  const styleBlocks = extractPairedTagBlocks(svgText, ['style']);
 
-  while ((sbMatch = styleBlockRe.exec(svgText)) !== null) {
-    const css = sbMatch[1]
-      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1')
-      .replace(/\/\*[\s\S]*?\*\//g, '');
-    const ruleRe = /([^{}]+)\{([^{}]*)\}/g;
-    let rm;
-    while ((rm = ruleRe.exec(css)) !== null) {
-      const selectorText = rm[1].trim();
-      const decls = parseStyleDeclarations(rm[2]);
-      if (!selectorText || Object.keys(decls).length === 0) continue;
+  for (const sb of styleBlocks) {
+    const css = stripDelimitedBlocks(
+      stripDelimitedBlocks(sb.body, '<![CDATA[', ']]>', true),
+      '/*',
+      '*/',
+      false
+    );
+    let pos = 0;
+    while (pos < css.length) {
+      const openBrace = css.indexOf('{', pos);
+      if (openBrace === -1) break;
+      const closeBrace = css.indexOf('}', openBrace + 1);
+      if (closeBrace === -1) break;
+      const rawSel = css.slice(pos, openBrace);
+      const lastPrevClose = rawSel.lastIndexOf('}');
+      const selectorText = (lastPrevClose >= 0 ? rawSel.slice(lastPrevClose + 1) : rawSel).trim();
+      const bodyStr = css.slice(openBrace + 1, closeBrace);
+      pos = closeBrace + 1;
+
+      if (!selectorText || selectorText.includes('{')) continue;
+      const decls = parseStyleDeclarations(bodyStr);
+      if (Object.keys(decls).length === 0) continue;
 
       for (const [k, v] of Object.entries(decls)) {
         if (k.startsWith('--')) {
-          cssVars[k.toLowerCase()] = v.replace(/\s*!important\s*$/i, '').trim();
+          cssVars[k.toLowerCase()] = stripCssImportant(v);
         }
       }
 
@@ -2356,7 +2500,7 @@ function simpleSelectorMatches(selector, tagName, id, classSet) {
   if (!clean) return false;
   // Take the rightmost compound selector (supports descendant/child selectors like `svg .title`).
   const compound = clean
-    .replace(/:(?:hover|focus|active|visited|first-child|last-child|nth-child\([^)]*\))/gi, '')
+    .replace(/:(?:hover|focus|active|visited|first-child|last-child|nth-child\([^()\r\n]{0,64}\))/gi, '')
     .split(/[\s>+~]+/)
     .filter(Boolean)
     .pop();
@@ -2411,18 +2555,16 @@ function parseSvgPaintServers(svgText, cssVars, cssRules) {
   const rawGradients = new Map();
   const paintServers = new Map();
 
-  const gradRe = /<(linearGradient|radialGradient)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
-  let gm;
-  while ((gm = gradRe.exec(svgText)) !== null) {
-    const attrs = parseTagAttrs(gm[2]);
+  for (const gm of extractPairedTagBlocks(svgText, ['linearGradient', 'radialGradient'])) {
+    const attrs = parseTagAttrs(gm.attrs);
     const id = (attrs.id || '').trim();
     if (!id) continue;
     const hrefRaw = (attrs.href || attrs['xlink:href'] || '').trim();
     const parentId = hrefRaw.startsWith('#') ? hrefRaw.slice(1) : null;
-    const body = gm[3];
+    const body = gm.body;
 
     const stops = [];
-    const stopRe = /<stop\b[^>]*>/gi;
+    const stopRe = /<stop\b[^<>]*>/gi;
     let sm;
     while ((sm = stopRe.exec(body)) !== null) {
       const sAttrs = parseTagAttrs(sm[0]);
@@ -2444,7 +2586,7 @@ function parseSvgPaintServers(svgText, cssVars, cssRules) {
   }
 
   // Also support self-closing gradients referencing another gradient via href/xlink:href.
-  const selfClosingGradRe = /<(linearGradient|radialGradient)\b([^>]*)\/>/gi;
+  const selfClosingGradRe = /<(linearGradient|radialGradient)\b([^<>]*)\/>/gi;
   let sgm;
   while ((sgm = selfClosingGradRe.exec(svgText)) !== null) {
     const attrs = parseTagAttrs(sgm[2]);
@@ -2504,9 +2646,7 @@ function parseSvgPaintServers(svgText, cssVars, cssRules) {
 }
 
 function resolveSvgPaint(rawPaint, opacityMul, cssVars, paintServers) {
-  const resolved = resolveCssVars(rawPaint, cssVars)
-    .replace(/\s*!important\s*$/i, '')
-    .trim();
+  const resolved = stripCssImportant(resolveCssVars(rawPaint, cssVars));
   if (!resolved || resolved.toLowerCase() === 'none' || resolved.toLowerCase() === 'transparent') {
     return null;
   }
@@ -2602,10 +2742,10 @@ function inspectSvgCard(svgText) {
 
   // Strip non-rendered containers (<defs>, <clipPath>, <mask>, <pattern>, <filter>, <style>, comments)
   // so helper geometry never falsely registers as a rendered backdrop or foreground color.
-  const renderText = text
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<(defs|clipPath|mask|pattern|filter|symbol)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+  const renderText = stripPairedTagBlocks(
+    stripDelimitedBlocks(text, '<!--', '-->', false),
+    ['style', 'defs', 'clipPath', 'mask', 'pattern', 'filter', 'symbol']
+  );
 
   // Detect explicit opaque backdrop from <svg style="background..."> / CSS svg rule or full-bleed <rect>.
   let backdropColor = null;
@@ -2626,12 +2766,14 @@ function inspectSvgCard(svgText) {
     }
   }
 
+  const MAX_SVG_FG_COLORS = 64;
   const foregroundColors = new Set();
   const addPaintToForeground = (paint, allowBackdropMatch) => {
-    if (!paint || !paint.anyVisible) return false;
+    if (!paint || !paint.anyVisible || foregroundColors.size >= MAX_SVG_FG_COLORS) return false;
     let added = false;
     if (paint.kind === 'paint-server') {
       for (const st of paint.stops) {
+        if (foregroundColors.size >= MAX_SVG_FG_COLORS) break;
         if (st.effectiveAlpha <= 0) continue;
         const tok = formatColorToken(st.parsed, st.effectiveAlpha);
         if (allowBackdropMatch || !backdropColorSet.has(tok)) {
@@ -2649,7 +2791,7 @@ function inspectSvgCard(svgText) {
     return added;
   };
 
-  const rectRe = /<rect\b[^>]*>/gi;
+  const rectRe = /<rect\b[^<>]*>/gi;
   let rectMatch;
   while ((rectMatch = rectRe.exec(renderText)) !== null) {
     const attrs = parseTagAttrs(rectMatch[0]);
@@ -2688,7 +2830,7 @@ function inspectSvgCard(svgText) {
   }
 
   // Extract foreground colors from text, tspan, path, circle, polygon, line, g elements.
-  const fgTagRe = /<(text|tspan|path|circle|ellipse|polygon|polyline|line|g)\b[^>]*>/gi;
+  const fgTagRe = /<(text|tspan|path|circle|ellipse|polygon|polyline|line|g)\b[^<>]*>/gi;
   let fgMatch;
   let hasTextElement = false;
   let textHadExplicitFill = false;
@@ -3141,20 +3283,22 @@ function lintCard(arg1, arg2) {
   }
 
   if (asset && asset.valid && asset.format === 'svg') {
-    const fgList =
+    const fgList = (
       asset.foregroundColors.length > 0
         ? asset.foregroundColors
         : foreground
           ? [foreground]
-          : [];
-    const effectiveBackdrops =
+          : []
+    ).slice(0, 64);
+    const effectiveBackdrops = (
       Array.isArray(asset.backdropColors) && asset.backdropColors.length > 0
         ? asset.backdropColors
         : asset.backdropColor
           ? [asset.backdropColor]
           : background && parseCssColor(background) && parseCssColor(background).a >= 0.95
             ? [parseCssColor(background).hex]
-            : [];
+            : []
+    ).slice(0, 16);
 
     if (effectiveBackdrops.length > 0) {
       for (const bgHex of effectiveBackdrops) {
@@ -3208,7 +3352,7 @@ function decodeBasicHtmlEntities(str) {
 
 function extractMetaTagsFromHtml(htmlText) {
   const tags = {};
-  const metaRe = /<meta\b[^>]*>/gi;
+  const metaRe = /<meta\b[^<>]*>/gi;
   let m;
   while ((m = metaRe.exec(String(htmlText ?? ''))) !== null) {
     const attrs = parseTagAttrs(m[0]);

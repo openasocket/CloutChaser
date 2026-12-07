@@ -194,7 +194,7 @@ const DESCRIPTOR_FORBIDDEN_PATTERNS = [
   ['raw-url', /\b(?:https?|ftp|wss?|file):\/\/\S+/i],
   [
     'local-path',
-    /(?:(?<![A-Za-z0-9.\-/])\/+(?:Users|home|private|var\/folders|root|Volumes|etc|tmp)\/[^\s"'`<>|]+|(?<![A-Za-z0-9.\-/])~\/[^\s"'`<>|]+|(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"'`<>|]+)/,
+    /(?:(?<![A-Za-z0-9.\-/])\/{1,3}(?:Users|home|private|var\/folders|root|Volumes|etc|tmp)\/[^\s"'`<>|]+|(?<![A-Za-z0-9.\-/])~\/[^\s"'`<>|]+|(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"'`<>|]+)/,
   ],
 ];
 
@@ -219,13 +219,29 @@ function comparePersonaEntries(a, b) {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-function collectStringValues(node, out = []) {
+const MAX_DESCRIPTOR_STRINGS = 2000;
+const MAX_DESCRIPTOR_DEPTH = 16;
+const MAX_REGISTRY_FILES = 256;
+
+function collectStringValues(node, out = [], depth = 0, seen = new WeakSet()) {
+  if (depth > MAX_DESCRIPTOR_DEPTH || out.length >= MAX_DESCRIPTOR_STRINGS) return out;
   if (typeof node === 'string') {
     out.push(node);
-  } else if (Array.isArray(node)) {
-    for (const item of node) collectStringValues(item, out);
-  } else if (node && typeof node === 'object') {
-    for (const val of Object.values(node)) collectStringValues(val, out);
+    return out;
+  }
+  if (!node || typeof node !== 'object') return out;
+  if (seen.has(node)) return out;
+  seen.add(node);
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      if (out.length >= MAX_DESCRIPTOR_STRINGS) break;
+      collectStringValues(item, out, depth + 1, seen);
+    }
+  } else {
+    for (const val of Object.values(node)) {
+      if (out.length >= MAX_DESCRIPTOR_STRINGS) break;
+      collectStringValues(val, out, depth + 1, seen);
+    }
   }
   return out;
 }
@@ -532,7 +548,7 @@ function loadRegisteredPersonas(env = process.env) {
     return { dir, registered, rejected };
   }
 
-  for (const entry of entries) {
+  for (const entry of entries.slice(0, MAX_REGISTRY_FILES)) {
     if (!entry.endsWith('.json') || entry.startsWith('.')) continue;
     const filePath = path.join(dir, entry);
     const readRes = readDescriptorFileSafe(filePath);

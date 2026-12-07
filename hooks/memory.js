@@ -163,13 +163,19 @@ function sanitizeIso(raw, fallbackIso) {
   return fallbackIso || new Date().toISOString();
 }
 
-function containsUntrustedBoundaryTag(value, depth = 0) {
-  if (depth > 8 || value === null || value === undefined) return false;
+function containsUntrustedBoundaryTag(value, depth = 0, state = null) {
+  const ctx = state || { seen: new WeakSet(), nodes: 0 };
+  if (depth > 8 || ctx.nodes >= 10000 || value === null || value === undefined) return false;
+  ctx.nodes += 1;
   if (typeof value === 'string') return UNTRUSTED_BOUNDARY_TAG_RE.test(value);
-  if (Array.isArray(value)) return value.some((v) => containsUntrustedBoundaryTag(v, depth + 1));
+  if (typeof value === 'object') {
+    if (ctx.seen.has(value)) return false;
+    ctx.seen.add(value);
+  }
+  if (Array.isArray(value)) return value.some((v) => containsUntrustedBoundaryTag(v, depth + 1, ctx));
   if (typeof value === 'object') {
     for (const v of Object.values(value)) {
-      if (containsUntrustedBoundaryTag(v, depth + 1)) return true;
+      if (containsUntrustedBoundaryTag(v, depth + 1, ctx)) return true;
     }
   }
   return false;
@@ -205,7 +211,8 @@ function slugifySkillName(raw, fallbackId) {
   const base = String(raw || '')
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-+/, '')
+    .replace(/(?<!-)-+$/, '')
     .slice(0, 48);
   if (base && SAFE_ID_RE.test(base)) return base;
   return String(fallbackId || 'skill').toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
@@ -420,20 +427,27 @@ function serializeLearnedSkillMarkdown(record, bodyText = '') {
 
 function parseLearnedSkillMarkdown(raw, filePath) {
   const text = String(raw || '').replace(/\r/g, '');
-  const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   const meta = {};
   let body = text.trim();
-  if (fmMatch) {
-    body = fmMatch[2].trim();
-    for (const line of fmMatch[1].split('\n')) {
-      const idx = line.indexOf(':');
-      if (idx <= 0) continue;
-      const k = line.slice(0, idx).trim();
-      const rawVal = line.slice(idx + 1).trim();
-      try {
-        meta[k] = JSON.parse(rawVal);
-      } catch {
-        meta[k] = rawVal.replace(/^['"]|['"]$/g, '');
+  if (text.startsWith('---\n')) {
+    const closeIdx = text.indexOf('\n---', 4);
+    if (closeIdx !== -1) {
+      const afterClose = closeIdx + 4;
+      const validClose = afterClose === text.length || text[afterClose] === '\n';
+      if (validClose) {
+        const fmBlock = text.slice(4, closeIdx);
+        body = text.slice(afterClose === text.length ? afterClose : afterClose + 1).trim();
+        for (const line of fmBlock.split('\n')) {
+          const idx = line.indexOf(':');
+          if (idx <= 0) continue;
+          const k = line.slice(0, idx).trim();
+          const rawVal = line.slice(idx + 1).trim();
+          try {
+            meta[k] = JSON.parse(rawVal);
+          } catch {
+            meta[k] = rawVal.replace(/^['"]|['"]$/g, '');
+          }
+        }
       }
     }
   }
@@ -466,7 +480,7 @@ function readLearnedSkills(dirPath, filterCommercialOnly = false) {
     assertNoAncestorSymlinks(dirPath, 'learned-skills directory');
     const dirStat = fs.lstatSync(dirPath);
     if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) return [];
-    const files = fs.readdirSync(dirPath).filter((f) => f.endsWith('.md')).sort();
+    const files = fs.readdirSync(dirPath).filter((f) => f.endsWith('.md')).sort().slice(0, 256);
     for (const f of files) {
       const fp = path.join(dirPath, f);
       try {

@@ -252,12 +252,21 @@ function emitDeny(reason) {
 
 const SKILL = path.join(__dirname, '..', 'skills', 'cloutchaser', 'SKILL.md');
 
+function stripYamlFrontmatter(raw) {
+  const s = String(raw || '');
+  if (!s.startsWith('---')) return s;
+  const closeIdx = s.indexOf('---', 3);
+  if (closeIdx === -1) return s;
+  return s.slice(closeIdx + 3).trimStart();
+}
+
 // Core ruleset reads skills/cloutchaser/SKILL.md directly so /cloutchaser and hooks stay in parity.
 function rules(level, persona = DEFAULT_PERSONA) {
   let body;
   try {
-    body = readRegularFileBounded(SKILL, 512 * 1024, 'SKILL.md', path.resolve(__dirname, '..'))
-      .replace(/^---[\s\S]*?---\s*/, '');
+    body = stripYamlFrontmatter(
+      readRegularFileBounded(SKILL, 512 * 1024, 'SKILL.md', path.resolve(__dirname, '..'))
+    );
   } catch {
     body =
       'Viral Vic (Victoria / Victor) — Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.';

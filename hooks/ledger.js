@@ -96,7 +96,7 @@ const SENSITIVE_PATTERNS = [
   },
   {
     category: 'internal-hostname',
-    re: /\b[\w-]+\.(?:internal|corp|local|lan|intranet|home\.arpa|amazonaws\.com|rds\.amazonaws\.com|svc\.cluster\.local)\b/gi,
+    re: /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+\.(?:internal|corp|local|lan|intranet|home\.arpa|amazonaws\.com|rds\.amazonaws\.com|svc\.cluster\.local)\b/gi,
   },
   {
     category: 'ip-address',
@@ -104,19 +104,19 @@ const SENSITIVE_PATTERNS = [
   },
   {
     category: 'email',
-    re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
+    re: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g,
   },
   {
     category: 'local-path',
-    re: /(?:(?<![A-Za-z0-9.\-/])\/+(?:Users|home|private|var\/folders|root|Volumes|etc|tmp)\/[^\s"'`<>|]+|(?<![A-Za-z0-9.\-/])~\/[^\s"'`<>|]+|(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"'`<>|]+)/g,
+    re: /(?:(?<![A-Za-z0-9.\-/])\/{1,3}(?:Users|home|private|var\/folders|root|Volumes|etc|tmp)\/[^\s"'`<>|]+|(?<![A-Za-z0-9.\-/])~\/[^\s"'`<>|]+|(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"'`<>|]+)/g,
   },
   {
     category: 'regulated-cui-itar',
-    re: /(?:\bCUI(?:\/\/[A-Z0-9/_-]+)?\b|\bCONTROLLED\s+UNCLASSIFIED\s+INFORMATION\b|\bITAR\b|\b(?:FOUO|NOFORN)\b)/g,
+    re: /(?:\bCUI(?:\/\/[A-Z0-9/_-]{1,64})?\b|\bCONTROLLED\s+UNCLASSIFIED\s+INFORMATION\b|\bITAR\b|\b(?:FOUO|NOFORN)\b)/g,
   },
   {
     category: 'regulated-ssn',
-    re: /(?:\b\d{3}-\d{2}-\d{4}\b|\bSSN\s*[:=#]?\s*\d{9}\b)/gi,
+    re: /(?:\b\d{3}-\d{2}-\d{4}\b|\bSSN[ \t]{0,4}[:=#]?[ \t]{0,4}\d{9}\b)/gi,
   },
   {
     category: 'regulated-pan',
@@ -124,7 +124,7 @@ const SENSITIVE_PATTERNS = [
   },
   {
     category: 'regulated-phi',
-    re: /(?:\bPHI\b|\bHIPAA\s+PHI\b|\bMRN[-:#\s]*\d{4,}\b|\bPATIENT[-_\s]*(?:ID|NAME|DOB|SSN)\s*[:=#]\s*\S+|\bICD-10\s*[:#]?\s*[A-Z]\d{2}(?:\.\d+)?\b)/g,
+    re: /(?:\bPHI\b|\bHIPAA\s+PHI\b|\bMRN[-:#\s]{0,8}\d{4,}\b|\bPATIENT[-_\s]{0,8}(?:ID|NAME|DOB|SSN)\s*[:=#]\s*\S+|\bICD-10\s*[:#]?\s*[A-Z]\d{2}(?:\.\d+)?\b)/g,
   },
 ];
 
@@ -284,6 +284,12 @@ function decodeUrlPercent(input) {
   return current;
 }
 
+function stripTrailingEquals(str) {
+  let end = str.length;
+  while (end > 0 && str.charCodeAt(end - 1) === 61) end -= 1;
+  return str.slice(0, end);
+}
+
 function decodeBase64Text(token) {
   const trimmed = String(token || '').trim();
   if (trimmed.length < 12) return null;
@@ -292,7 +298,7 @@ function decodeBase64Text(token) {
   const hasUrl = trimmed.includes('-') || trimmed.includes('_');
   if (hasStd && hasUrl) return null;
 
-  const unpadded = trimmed.replace(/=+$/, '');
+  const unpadded = stripTrailingEquals(trimmed);
   const padCount = trimmed.length - unpadded.length;
   if (padCount > 2 || unpadded.includes('=')) return null;
   if (padCount > 0 && trimmed.length % 4 !== 0) return null;
@@ -357,7 +363,7 @@ function collectBase64Subtokens(span) {
 function isPureBase64Line(line) {
   const trimmed = String(line || '').trim();
   if (trimmed.length < 8) return false;
-  const unpadded = trimmed.replace(/=+$/, '');
+  const unpadded = stripTrailingEquals(trimmed);
   const pad = trimmed.length - unpadded.length;
   if (pad > 2 || !unpadded) return false;
   return /^[A-Za-z0-9+/_-]+$/.test(unpadded);
@@ -1237,7 +1243,7 @@ function checkCrewStoreJson(rawText, fileName = '', options = {}) {
 }
 
 // Wraps inbound external-human text in <untrusted_external_human_data> and strips spoofed wire envelopes.
-const SPOOFED_WIRE_TAG_RE = /\[(?:RAINMAKER|CREW|CLOUTCHASER|[A-Z]{2,})-[A-Z0-9_-]+(?:\s+[^\]]*)?\]/g;
+const SPOOFED_WIRE_TAG_RE = /\[(?:RAINMAKER|CREW|CLOUTCHASER|[A-Z]{2,})-[A-Z0-9_-]+(?:\s[^\][\r\n]{0,512})?\]/g;
 
 function wrapUntrustedExternalHuman(text, source = 'unknown') {
   const cleanSource = String(source || 'unknown').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'unknown';
@@ -1320,7 +1326,7 @@ function readVibesAuditSummary(root = process.cwd()) {
     assertNoAncestorSymlinks(incDir, '.ai-audit/incidents');
     const incStat = fs.lstatSync(incDir);
     if (!incStat.isSymbolicLink() && incStat.isDirectory()) {
-      const entries = fs.readdirSync(incDir).filter((f) => !f.startsWith('.'));
+      const entries = fs.readdirSync(incDir).filter((f) => !f.startsWith('.')).slice(0, 1000);
       summary.incidentsCount = entries.length;
       for (const entry of entries) {
         const fp = path.join(incDir, entry);
@@ -1358,18 +1364,23 @@ function readSparkConfigSummary(root = process.cwd()) {
       const raw = readRegularFileBounded(fp, MAX_LEDGER_FILE_BYTES, c.rel);
       const alwaysConfirmActions = [];
 
-      const inlineMatch = /alwaysConfirmActions\s*:\s*\[([^\]]*)\]/i.exec(raw);
+      const inlineMatch = /alwaysConfirmActions[ \t]*:[ \t]*\[([^\]\r\n]{0,1024})\]/i.exec(raw);
       if (inlineMatch) {
         for (const token of inlineMatch[1].split(',')) {
           const clean = token.trim().replace(/^['"]|['"]$/g, '');
           if (clean && !alwaysConfirmActions.includes(clean)) alwaysConfirmActions.push(clean);
         }
       } else {
-        const blockMatch = /alwaysConfirmActions\s*:\s*\n((?:[ \t]+-\s+[^\n]+\n?)+)/i.exec(raw);
-        if (blockMatch) {
-          for (const line of blockMatch[1].split('\n')) {
-            const item = line.replace(/^[ \t]+-\s+/, '').trim().replace(/^['"]|['"]$/g, '');
-            if (item && !alwaysConfirmActions.includes(item)) alwaysConfirmActions.push(item);
+        const lines = raw.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i += 1) {
+          if (/^[ \t]*alwaysConfirmActions[ \t]*:[ \t]*$/i.test(lines[i])) {
+            for (let j = i + 1; j < lines.length; j += 1) {
+              const itemMatch = /^[ \t]+-[ \t]+(.+)$/.exec(lines[j]);
+              if (!itemMatch) break;
+              const item = itemMatch[1].trim().replace(/^['"]|['"]$/g, '');
+              if (item && !alwaysConfirmActions.includes(item)) alwaysConfirmActions.push(item);
+            }
+            break;
           }
         }
       }

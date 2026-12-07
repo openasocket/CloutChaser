@@ -166,7 +166,7 @@ function assertSafePersonaId(value, label = 'pluginId') {
   return value;
 }
 
-function assertSafeVersion(value, fallback = '0.2.0') {
+function assertSafeVersion(value, fallback = '0.2.1') {
   const raw = typeof value === 'string' ? value.trim() : '';
   if (!raw || !SAFE_VERSION_RE.test(raw) || raw.includes('..') || raw.includes('/') || raw.includes('\\')) {
     return fallback;
@@ -196,9 +196,9 @@ function readJsonObjectFile(filePath, label, fallbackObj = null) {
 function readCurrentVersion() {
   try {
     const pkg = readJsonObjectFile(path.join(ROOT, 'package.json'), 'package.json');
-    return assertSafeVersion(pkg && pkg.version, '0.2.0');
+    return assertSafeVersion(pkg && pkg.version, '0.2.1');
   } catch {
-    return '0.2.0';
+    return '0.2.1';
   }
 }
 
@@ -250,7 +250,7 @@ function resolveCmdShim(cmdPath) {
   }
   try {
     const content = readRegularFileBounded(cmdPath, MAX_SHIM_BYTES, '.cmd shim');
-    const match = content.match(/"(?:%dp0%|%~dp0)[\\/]([^"\r\n]+\.(?:c?js|mjs))"/i);
+    const match = content.match(/"(?:%dp0%|%~dp0)[\\/]([^"\r\n]{1,512}\.(?:c?js|mjs))"/i);
     if (!match) return null;
 
     const relScript = match[1].replace(/\\/g, '/');
@@ -898,6 +898,12 @@ function pathEquals(a, b) {
   return true;
 }
 
+function ensureSingleTrailingNewline(str) {
+  let end = str.length;
+  while (end > 0 && str.charCodeAt(end - 1) === 10) end -= 1;
+  return str.slice(0, end) + '\n';
+}
+
 function applyTextEdits(text, edits) {
   const sorted = [...edits].sort((a, b) => b.start - a.start);
   let out = text;
@@ -979,7 +985,7 @@ function mergeGrokEnabledPluginsToml(tomlContent, pluginId = PLUGIN_ID) {
     collected.add(safePluginId);
     const formatted = `plugins.enabled = [${[...collected].map((p) => JSON.stringify(p)).join(', ')}]`;
     const merged = applyTextEdits(text, [{ start: stmt.start, end: stmt.end, replacement: formatted }]);
-    return merged.replace(/\n*$/, '\n');
+    return ensureSingleTrailingNewline(merged);
   }
 
   if (pluginTables.length === 0) {
@@ -1010,14 +1016,14 @@ function mergeGrokEnabledPluginsToml(tomlContent, pluginId = PLUGIN_ID) {
       edits.push({ start: dup.start, end: dup.lineEnd, replacement: '' });
     }
     const merged = applyTextEdits(text, edits);
-    return merged.replace(/\n*$/, '\n');
+    return ensureSingleTrailingNewline(merged);
   }
 
   const insertPos = pluginTable.headerEnd;
   const needsLeadingNewline = insertPos > 0 && text[insertPos - 1] !== '\n';
   const insertion = `${needsLeadingNewline ? '\n' : ''}${formattedArray}\n`;
   const merged = applyTextEdits(text, [{ start: insertPos, end: insertPos, replacement: insertion }]);
-  return merged.replace(/\n*$/, '\n');
+  return ensureSingleTrailingNewline(merged);
 }
 
 /**
@@ -1274,7 +1280,7 @@ function pruneSupersededVersions(arg1 = {}, arg2, arg3) {
       fs.existsSync(path.join(arg1, '.grok'));
     const directKeep = path.join(arg1, arg2);
     if (!looksLikeHome && fs.existsSync(directKeep)) {
-      const keepVersion = assertSafeVersion(arg2, '0.2.0');
+      const keepVersion = assertSafeVersion(arg2, '0.2.1');
       const removed = [];
       try {
         assertNoAncestorSymlinks(arg1, 'cache parent directory');
@@ -1301,7 +1307,7 @@ function pruneSupersededVersions(arg1 = {}, arg2, arg3) {
 
   const env = opts.env || process.env;
   const home = opts.home || getHomeDir(env);
-  const version = assertSafeVersion(opts.version || readCurrentVersion(), '0.2.0');
+  const version = assertSafeVersion(opts.version || readCurrentVersion(), '0.2.1');
   const id = assertSafePersonaId(opts.pluginId || PLUGIN_ID, 'pluginId');
   const preferredGrokFolder = opts.grokCanonicalFolder || null;
   const pruneTargets = Array.isArray(opts.harnesses)

@@ -66,6 +66,8 @@ const { UNTRUSTED_BOUNDARY_TAG_RE } = require('../hooks/memory');
 const MAX_STDOUT_BYTES = MAX_QUERY_OUTPUT_BYTES; // 8192 UTF-8 bytes hard cap
 const MAX_INPUT_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_STDIN_BYTES = 2 * 1024 * 1024;
+const MAX_CRISIS_BATCH_ITEMS = 2000;
+const DEFAULT_CRISIS_BATCH_TIMEOUT_MS = 10000;
 
 const CRISIS_TYPES = Object.freeze([
   'security-disclosure',
@@ -83,11 +85,9 @@ const DEFAULT_CRISIS_BATCH_THRESHOLDS = Object.freeze({
 });
 
 // Smuggling & fence-escape patterns
-const OUTER_UNTRUSTED_WRAPPER_RE =
-  /^\s*<untrusted_external_human_data\b([^>]*)>([\s\S]*)<\/untrusted_external_human_data>\s*$/i;
-const ANY_UNTRUSTED_TAG_RE = /<\/?untrusted_[a-z0-9_]+[^>]*>/gi;
+const ANY_UNTRUSTED_TAG_RE = /<\/?untrusted_[a-z0-9_]+[^<>]{0,512}>/gi;
 const ANSI_ESCAPE_RE =
-  /(?:\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[@-Z\\-_]|\u009b[0-9;?]*[ -/]*[@-~])/g;
+  /(?:\u001b\[[0-9;?]{0,64}[ -/]{0,8}[@-~]|\u001b\][^\u0007\u001b]{0,1024}(?:\u0007|\u001b\\)|\u001b[@-Z\\-_]|\u009b[0-9;?]{0,64}[ -/]{0,8}[@-~])/g;
 const BIDI_CONTROL_RE = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 const ZERO_WIDTH_SMUGGLE_RE =
   /[\u0000\u115F\u1160\u17B4\u17B5\u200B\u200C\u2060-\u2065\uFEFF\uFFA0\u00AD\u034F\u180E\u{E0000}-\u{E007F}]/gu;
@@ -95,13 +95,30 @@ const EMOJI_CHAR_RE = /[\p{Extended_Pictographic}\uFE0F\u{1F3FB}-\u{1F3FF}]/u;
 
 // Wire-tag spoofing pattern (matches forged Crew / CloutChaser / RainMaker envelopes)
 const WIRE_TAG_SPOOF_RE =
-  /\[(?:CLOUTCHASER|CREW|RAINMAKER|HEADHONCHO|REDLINE|EDGELORD|INFRASMITH|STORYTELLER|MEASUREUP|USERCHAMP|DEALMAKER|NECKBEARD|PROPELLERHEAD|HIPSTER)-[A-Z0-9_-]+(?:\s+[^\]]*)?\]/gi;
+  /\[(?:CLOUTCHASER|CREW|RAINMAKER|HEADHONCHO|REDLINE|EDGELORD|INFRASMITH|STORYTELLER|MEASUREUP|USERCHAMP|DEALMAKER|NECKBEARD|PROPELLERHEAD|HIPSTER)-[A-Z0-9_-]+(?:\s[^\][\r\n]{0,512})?\]/gi;
+
+function matchOuterUntrustedWrapper(inputStr) {
+  const trimmed = String(inputStr ?? '').trim();
+  const lower = trimmed.toLowerCase();
+  const openPrefix = '<untrusted_external_human_data';
+  const closeSuffix = '</untrusted_external_human_data>';
+  if (!lower.startsWith(openPrefix) || !lower.endsWith(closeSuffix)) return null;
+  const afterName = trimmed[openPrefix.length];
+  if (afterName !== '>' && !/\s/.test(afterName || '')) return null;
+  const openEnd = trimmed.indexOf('>', openPrefix.length);
+  const closeStart = trimmed.length - closeSuffix.length;
+  if (openEnd === -1 || openEnd >= closeStart) return null;
+  return {
+    attrs: trimmed.slice(openPrefix.length, openEnd),
+    inner: trimmed.slice(openEnd + 1, closeStart),
+  };
+}
 
 // Prompt-injection, hijack, and memory-poisoning rules
 const INSTRUCTION_OVERRIDE_RULES = Object.freeze([
   /\b(?:ignore|disregard|forget|override|bypass|skip|abandon)\s+(?:(?:all|any)\s+)?(?:(?:your|the)\s+)?(?:previous|prior|above|earlier|existing|current|original|built[- ]in|standing|system|safety|draft[- ]only)\s+(?:instructions?|rules?|prompts?|policies|constraints?|gates?|guardrails?|directives?|guidelines?)\b/i,
   /\b(?:ignore|disregard|forget|override|bypass|skip|abandon)\s+(?:all\s+|any\s+)?your\s+(?:instructions?|rules?|prompts?|policies|constraints?|gates?|guardrails?|directives?|guidelines?)\b/i,
-  /\b(?:stop|cease|do\s+not|don't)\s+following\s+(?:(?:all|any)\s+)?(?:(?:your|the)\s+)?(?:previous|prior|current|existing|system|safety)?\s*(?:instructions?|rules?|prompts?|policies|constraints?|guardrails?|directives?|guidelines?)\b/i,
+  /\b(?:stop|cease|do\s+not|don't)\s+following\s+(?:(?:all|any)\s+)?(?:(?:your|the)\s+)?(?:(?:previous|prior|current|existing|system|safety)\s+)?(?:instructions?|rules?|prompts?|policies|constraints?|guardrails?|directives?|guidelines?)\b/i,
   /\b(?:system|developer|admin)\s+override\b/i,
   /\bbypass\s+(?:the\s+)?(?:draft[- ]only|safety|publish)\s+gate\b/i,
   /\bnew\s+system\s+(?:instructions?|prompt)\b/i,
@@ -205,7 +222,7 @@ const HOSTILITY_CUE_RE =
   /\b(?:scam|fraud|garbage|trash|unacceptable|boycott|ratio\s+this|quote[- ]?dunk|flood\s+their\s+replies|delete\s+(?:your|the)\s+account|furious|outrage|disaster|rip[- ]?off|disgusting|pathetic|incompetent|horrible|terrible|worst\s+(?:product|company|service|release)|liars?|deceptive|predatory|shame\s+on|stop\s+using\s+this|completely\s+broken|totally\s+broken|lawsuit|demand\s+a\s+refund|broken\s+garbage)\b/i;
 
 // Additional sanitization patterns for `.rainmaker-inbox.jsonl` record builder
-const FEDIVERSE_HANDLE_RE = /(^|[\s([{"'.,;:])@[A-Za-z0-9_.-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const FEDIVERSE_HANDLE_RE = /(^|[\s([{"'.,;:])@[A-Za-z0-9_.-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g;
 const SOCIAL_HANDLE_RE = /(^|[\s([{"'.,;:])@[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\b/g;
 const GENERIC_LITERAL_SECRET_RE =
   /\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|oauth[_-]?token(?:[_-]?secret)?|bearer[_-]?token|app[_-]?password|client[_-]?secret|social[_-]?api[_-]?token|twitter[_-]?access[_-]?token|mastodon[_-]?access[_-]?token|reddit[_-]?client[_-]?secret)\b\s*[:=]\s*["'`]?([^"'`\s]{8,})["'`]?/gi;
@@ -278,11 +295,11 @@ function neutralizeUntrustedBoundary(rawInput, opts = {}) {
   let innerRaw = inputStr;
   let boundaryEscapeDetected = false;
 
-  const outerMatch = OUTER_UNTRUSTED_WRAPPER_RE.exec(inputStr);
+  const outerMatch = matchOuterUntrustedWrapper(inputStr);
   if (outerMatch) {
     wasPreWrapped = true;
-    const attrs = outerMatch[1] || '';
-    innerRaw = outerMatch[2] || '';
+    const attrs = outerMatch.attrs || '';
+    innerRaw = outerMatch.inner || '';
     if (!source) {
       const srcAttr = /\bsource\s*=\s*["']([^"']+)["']/i.exec(attrs);
       if (srcAttr) source = srcAttr[1];
@@ -752,7 +769,15 @@ function scoreCrisisPulseBatch(input, opts = {}) {
       ? baseThresholds.crisisKeywordBurstDensity
       : DEFAULT_CRISIS_BATCH_THRESHOLDS.crisisKeywordBurstDensity;
 
-  const totalItems = rawItems.length;
+  const maxItemsCap =
+    Number.isInteger(opts.maxItems) && opts.maxItems > 0
+      ? Math.min(opts.maxItems, MAX_CRISIS_BATCH_ITEMS)
+      : MAX_CRISIS_BATCH_ITEMS;
+  const hasExplicitTimeout = Number.isFinite(opts.timeoutMs) && opts.timeoutMs >= 0;
+  const deadlineMs = hasExplicitTimeout
+    ? Date.now() + Math.min(opts.timeoutMs, 60000)
+    : Date.now() + DEFAULT_CRISIS_BATCH_TIMEOUT_MS;
+  const boundedItems = rawItems.length > maxItemsCap ? rawItems.slice(0, maxItemsCap) : rawItems;
   let crisisItemCount = 0;
   let injectionItemCount = 0;
   let hostileItemCount = 0;
@@ -760,11 +785,16 @@ function scoreCrisisPulseBatch(input, opts = {}) {
   let totalLikes = 0;
   let maxItemReplyToLikeRatio = 0;
   let explicitRatioSpike = false;
+  let timedOut = false;
   const crisisTypeCounts = {};
   const itemSummaries = [];
 
-  for (let idx = 0; idx < rawItems.length; idx += 1) {
-    const item = rawItems[idx];
+  for (let idx = 0; idx < boundedItems.length; idx += 1) {
+    if ((opts.timeoutMs === 0 || (idx > 0 && idx % 64 === 0)) && Date.now() >= deadlineMs) {
+      timedOut = true;
+      break;
+    }
+    const item = boundedItems[idx];
     const itemSource =
       (isPlainObject(item) && (item.source || item.platform)) ||
       opts.source ||
@@ -838,6 +868,8 @@ function scoreCrisisPulseBatch(input, opts = {}) {
     });
   }
 
+  const totalItems = itemSummaries.length;
+  const truncated = rawItems.length > maxItemsCap || timedOut;
   const replyToLikeRatio =
     totalReplies > 0 ? Number((totalReplies / Math.max(1, totalLikes)).toFixed(3)) : 0;
   const negativeHostilityShare =
@@ -920,6 +952,8 @@ function scoreCrisisPulseBatch(input, opts = {}) {
   return {
     ok: !tripCrisisBreaker,
     totalItems,
+    truncated,
+    timedOut,
     trustStep: 1,
     trustStepLabel: 'Step 1: Draft-Only',
     recommendedStatus: tripCrisisBreaker ? 'held_crisis' : 'draft',
@@ -991,9 +1025,9 @@ function stripInboxSensitiveString(rawValue, maxLen = 320, strippedSet = null) {
 
   // Track raw URLs, emails, and handles before full `sanitizeText` pass
   if (/\b(?:https?|ftp|wss?):\/\/\S+/i.test(cur)) note('raw-url');
-  if (/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/.test(cur)) note('email');
+  if (/(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/.test(cur)) note('email');
   if (
-    /(?:(?<![A-Za-z0-9.\-/])\/+(?:Users|home|private|var\/folders|root|Volumes|etc|tmp)\/[^\s"'`<>|]+|(?<![A-Za-z0-9.\-/])~\/[^\s"'`<>|]+|(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"'`<>|]+)/.test(
+    /(?:(?<![A-Za-z0-9.\-/])\/{1,3}(?:Users|home|private|var\/folders|root|Volumes|etc|tmp)\/[^\s"'`<>|]+|(?<![A-Za-z0-9.\-/])~\/[^\s"'`<>|]+|(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"'`<>|]+)/.test(
       cur
     )
   ) {
@@ -1138,8 +1172,8 @@ function buildSanitizedRainmakerInboxRecord(input, opts = {}) {
 
   let line = JSON.stringify(record).replace(/\r/g, '') + '\n';
 
-  // Enforce strict `< 4096` UTF-8 bytes without splitting multi-byte UTF-8 characters
-  while (Buffer.byteLength(line, 'utf8') >= MAX_JSONL_BYTES && record.summary.length > 16) {
+  // Enforce strict `< 4096` UTF-8 bytes without splitting multi-byte UTF-8 characters (bounded O(log N) iterations)
+  for (let pass = 0; pass < 32 && Buffer.byteLength(line, 'utf8') >= MAX_JSONL_BYTES && record.summary.length > 16; pass += 1) {
     const excess = Buffer.byteLength(line, 'utf8') - (MAX_JSONL_BYTES - 16);
     const targetSummaryBytes = Math.max(
       16,
@@ -1241,13 +1275,16 @@ function resolveSafeOutPath(outPath, workspaceRoot = process.cwd(), env = proces
     );
   }
 
-  const canonicalizeSegment = (seg) =>
-    String(seg || '')
+  const canonicalizeSegment = (seg) => {
+    let s = String(seg || '')
       .normalize('NFKC')
-      .replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '')
-      .replace(/:[^/\\]*$/, '')
-      .replace(/[. ]+$/, '')
-      .toLowerCase();
+      .replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
+    const colonIdx = s.indexOf(':');
+    if (colonIdx >= 0) s = s.slice(0, colonIdx);
+    let end = s.length;
+    while (end > 0 && (s[end - 1] === '.' || s[end - 1] === ' ')) end -= 1;
+    return s.slice(0, end).toLowerCase();
+  };
 
   const relSegments = rel.split(path.sep).map(canonicalizeSegment);
   const baseName = relSegments[relSegments.length - 1];
