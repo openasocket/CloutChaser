@@ -87,19 +87,19 @@ CloutChaser/
 │   ├── codex-config.js              # Safe Codex TOML config migration helper
 │   ├── cursor-sync.js               # Cross-platform Cursor plugin/agent/rule/hook sync & idempotent hooks.json merger
 │   └── install-all.js               # Hermetic 9-harness installer/updater (RT-GATE-10, TOML merge, §4.5 registry write, cache pruning)
-├── assets/                          # 36 deterministic generated assets (35 in assets/ + root favicon.ico) + 7 illustrated PNGs = 43 total
-│   ├── logo{,-dark}.{svg,png}       # Daylight Studio light & Native Dark Feed dark Didot C✦ lockups
-│   ├── victoria{,-dark}.{svg,png}   # Viral Vic (Victoria) light & dark studio portrait emblems
-│   ├── victor{,-dark}.{svg,png}     # Viral Vic (Victor) light & dark studio portrait emblems
-│   ├── badge{,-dark}.{svg,png}      # Victoria gate badges (light & dark)
-│   ├── badge-victor{,-dark}.{svg,png} # Victor gate badges (light & dark)
-│   ├── seal{,-dark}.{svg,png}       # Victoria verification seals (light & dark)
-│   ├── seal-victor{,-dark}.{svg,png} # Victor verification seals (light & dark)
-│   ├── hero-dual{,-dark}.png        # Illustrated dual-alter-ego light & dark hero banners (2 of 7 illustrated PNGs)
-│   ├── victoria-sticker.png         # Illustrated Victoria character sticker (illustrated PNG)
-│   ├── victor-sticker.png           # Illustrated Victor character sticker (illustrated PNG)
-│   ├── favicon.ico                  # Vendored multi-resolution ICO
-│   └── icons/                       # Generated favicon-{16,32,48}x*.png, apple-touch-icon.png, icon-{192,512}.png + illustrated icon-1024.png, icon-{victoria,victor}-512.png
+├── assets/                          # 35 deterministic portrait-derived assets (34 in assets/ + root favicon.ico) + 8 illustrated source PNGs = 43 total
+│   ├── logo{,-dark}.{svg,png}       # Daylight Studio light & Native Dark Feed dark portrait emblems & wordmarks
+│   ├── victoria{,-dark}.{svg,png}   # Viral Vic (Victoria) light & dark studio portraits (illustrated PNG + generated SVG)
+│   ├── victor{,-dark}.{svg,png}     # Viral Vic (Victor) light & dark studio portraits (illustrated PNG + generated SVG)
+│   ├── badge{,-dark}.{svg,png}      # Victoria portrait gate badges (light & dark)
+│   ├── badge-victor{,-dark}.{svg,png} # Victor portrait gate badges (light & dark)
+│   ├── seal{,-dark}.{svg,png}       # Victoria portrait verification seals (light & dark)
+│   ├── seal-victor{,-dark}.{svg,png} # Victor portrait verification seals (light & dark)
+│   ├── hero-dual{,-dark}.png        # Illustrated dual-alter-ego light & dark hero banners
+│   ├── victoria-sticker.png         # Illustrated Victoria character sticker (source PNG)
+│   ├── victor-sticker.png           # Illustrated Victor character sticker (source PNG)
+│   ├── favicon.ico                  # Vendored multi-resolution ICO (6 sizes: 16/32/48/64/128/256)
+│   └── icons/                       # Derived favicon-{16,32,48}x*.png, apple-touch-icon.png, icon-{192,512,1024}.png, icon-{victoria,victor}-512.png
 └── test/                            # 13 test files (118 tests / 23 suites via `npm test`)
     ├── activation.test.js           # Standalone standby, one-shot, /cloutchaser on, /crew on & disable-model-invocation tests
     ├── antigravity-mode.test.js     # Reversible Antigravity 1x skills / 4x agents mode & symlink-hardening tests
@@ -270,7 +270,7 @@ Scheduled draft briefings and cross-team launch listeners are configured under *
 
 - **`scripts/install-all.js`:** Auto-discovers and syncs all 9 harnesses (Claude Code, OpenAI Codex, GitHub Copilot CLI, Grok CLI, Antigravity CLI, Gemini CLI, Pi / Oh My Pi, OpenCode / Kilo Code, Cursor) via CLI flags `--pull` / `--no-pull` (default `--no-pull`; `--pull` fast-forwards only on a clean `main` branch), `--harness` / `--harnesses` (repeatable/CSV selective targeting), `--mirror-skills` (default off: prunes duplicate standalone skills), `--antigravity-mode=<skills|agents>` / `--antigravity-skills` / `--antigravity-agents`, `--sloptimize[=auto|enabled|disabled]` / `--no-sloptimize`, `--graph-nav[=auto|enabled|disabled]` / `--no-graph-nav`, `--dry-run`, `--json`, and `-h`/`--help`. Enforces `shell: false` unconditionally (`RT-GATE-10`), `scrubChildEnv` stripping dangerous `NODE_OPTIONS`/`LD_*`/`DYLD_*`/`GIT_*` vars, contained Windows `.cmd` shim resolution (`resolveCmdShim` + `buildSafeSpawnSpec`), `SAFE_PERSONA_ID_RE` (`^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$`) comment- & multi-line-safe `mergeGrokEnabledPluginsToml`, `pruneSupersededVersions` across Claude Code, OpenAI Codex (`plugin-install-*`), and Grok CLI, and atomic Canon §4.5 presence registration (`$CREW_CONFIG_DIR/registry/personas/cloutchaser.json` + `presence.jsonl`, omitting `installerTargets` from drop-in JSON and writing nothing on `--dry-run`).
 - **Helper Modules (`scripts/`, `lib/`, `hooks/`):** Delegates reversible Antigravity 1x-skills/4x-agents toggles to `scripts/antigravity-mode.js`, safe Codex TOML migration to `scripts/codex-config.js`, Cursor plugin/rule/agent/hook syncing to `scripts/cursor-sync.js`, symlink-safe bounded reads and atomic writes to `lib/fs-safe.js`, and persisted tri-state SlopTimize/Graph-Navigation configuration to `hooks/tooling.js`.
-- **`scripts/build-assets.mjs`:** Pure zero-dependency Node.js (`node:fs`, `node:module`, `node:path`, `node:zlib` + `lib/fs-safe.js`) deterministically rendering 36 Daylight Studio light & Native Dark Feed dark SVG/PNG/ICO assets for both `victoria` and `victor`, paired with 7 vendored illustrated PNGs (`hero-dual{,-dark}.png`, `{victoria,victor}-sticker.png`, `icons/icon-1024.png`, `icons/icon-{victoria,victor}-512.png`) for **43 total visual brand assets**.
+- **`scripts/build-assets.mjs`:** Pure zero-dependency Node.js (`node:fs`, `node:module`, `node:path`, `node:zlib` + `lib/fs-safe.js`) decoding the 8 canonical illustrated source PNGs (`victoria{,-dark,-sticker}.png`, `victor{,-dark,-sticker}.png`, `hero-dual{,-dark}.png`) and deterministically building all **35 derived** Daylight Studio light & Native Dark Feed dark SVG/PNG/ICO assets (`logo*`, `victoria*.svg`, `victor*.svg`, `badge*`, `seal*`, `icons/*`, `favicon.ico`) for **43 total visual brand assets**.
 
 ---
 
@@ -282,5 +282,5 @@ Scheduled draft briefings and cross-team launch listeners are configured under *
 4. `node scripts/install-all.js --dry-run --json` exits `0` and emits valid JSON covering all **9 harnesses**.
 5. `.cloutchaser.json` passes `checkCloutchaserJson` cleanly with zero secrets, URLs, PII, or regulated markings.
 6. Every tracked file in the repository contains **zero** absolute local filesystem paths and **zero** legacy non-Spark cue branding.
-7. All **36 deterministically generated assets (+ 7 illustrated PNGs = 43 total)** under `assets/` and root `favicon.ico` carry valid `<svg`, PNG (`89 50 4e 47`), or ICO (`00 00 01 00`) headers.
+7. All **35 deterministically derived assets (+ 8 illustrated source PNGs = 43 total)** under `assets/` and root `favicon.ico` carry valid `<svg`, PNG (`89 50 4e 47`), or ICO (`00 00 01 00`) headers.
 8. Every commit enforces a clear subject + concise bulleted body (changes & verification; never bare 1-line commits) + single-line `Crew:` trailer (`Crew: CloutChaser <https://thecrewis.here/cloutchaser>` or `plan.gitTrailer` in FlashMob, skipped ONLY if `CREW_GIT_TRAILERS=0` or `"gitTrailers": false`), and every tag / GitHub Release publishes explicit written Markdown release notes (`gh release create vX.Y.Z --title "vX.Y.Z" --notes` / `--notes-file` with `## What's Changed`, highlights, commits, verification, and `**Full Changelog**` compare link—NEVER bare `--generate-notes`).

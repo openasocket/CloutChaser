@@ -245,6 +245,30 @@ describe('Vendored SVG XML Well-Formedness & Asset Generator Security', () => {
         content.includes("'Segoe UI'") && content.includes('Roboto') && content.includes("'Liberation Sans'") && content.includes("'DejaVu Sans'"),
         `${rel}: expected cross-platform sans-serif font fallbacks`
       );
+      assert.ok(
+        content.includes('data:image/png;base64,'),
+        `${rel}: expected embedded refreshed portrait PNG data URI`
+      );
+    }
+
+    // Verify derived portrait-driven PNG assets decode cleanly via pure-Node decodePng
+    const expectedPngDims = [
+      ['assets/logo.png', 512, 512],
+      ['assets/logo-dark.png', 512, 512],
+      ['assets/badge.png', 780, 48],
+      ['assets/badge-dark.png', 780, 48],
+      ['assets/badge-victor.png', 780, 48],
+      ['assets/badge-victor-dark.png', 780, 48],
+      ['assets/seal.png', 320, 320],
+      ['assets/seal-dark.png', 320, 320],
+      ['assets/seal-victor.png', 320, 320],
+      ['assets/seal-victor-dark.png', 320, 320],
+    ];
+    for (const [rel, expW, expH] of expectedPngDims) {
+      const decoded = mod.decodePng(fs.readFileSync(path.join(ROOT, rel)));
+      assert.equal(decoded.width, expW, `${rel}: unexpected width`);
+      assert.equal(decoded.height, expH, `${rel}: unexpected height`);
+      assert.equal(decoded.rgba.length, expW * expH * 4, `${rel}: unexpected RGBA buffer length`);
     }
 
     // Independent strict XML parser cross-check via python3 xml.etree.ElementTree when available
