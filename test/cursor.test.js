@@ -144,7 +144,7 @@ test('Cursor sync installs plugin/agents/rules, prunes duplicate standalone skil
   delete env.CREW_SOLO_PERSONA;
 
   // Dry run leaves disk untouched
-  const dry = syncCursorHarness({ rootDir: ROOT, pluginId: 'cloutchaser', version: '0.1.8', env, home: tmpHome, dryRun: true });
+  const dry = syncCursorHarness({ rootDir: ROOT, pluginId: 'cloutchaser', version: '0.2.0', env, home: tmpHome, dryRun: true });
   assert.strictEqual(dry.detected, true);
   assert.strictEqual(dry.status, 'would-sync');
   assert.strictEqual(fs.existsSync(path.join(cursorDir, 'plugins', 'cloutchaser')), false);
@@ -152,7 +152,7 @@ test('Cursor sync installs plugin/agents/rules, prunes duplicate standalone skil
 
   // Default live sync (mirrorSkills: false) writes plugin (including lib/), rule, agents, merges hooks.json,
   // prunes duplicate standalone cloutchaser skills, and preserves unrelated user skills
-  const live = syncCursorHarness({ rootDir: ROOT, pluginId: 'cloutchaser', version: '0.1.8', env, home: tmpHome, dryRun: false });
+  const live = syncCursorHarness({ rootDir: ROOT, pluginId: 'cloutchaser', version: '0.2.0', env, home: tmpHome, dryRun: false });
   assert.strictEqual(live.detected, true);
   assert.strictEqual(live.status, 'synced');
   assert.strictEqual(fs.existsSync(path.join(cursorDir, 'plugins', 'cloutchaser', '.cursor-plugin', 'plugin.json')), true);
@@ -167,7 +167,7 @@ test('Cursor sync installs plugin/agents/rules, prunes duplicate standalone skil
   const mirrored = syncCursorHarness({
     rootDir: ROOT,
     pluginId: 'cloutchaser',
-    version: '0.1.8',
+    version: '0.2.0',
     env,
     home: tmpHome,
     dryRun: false,

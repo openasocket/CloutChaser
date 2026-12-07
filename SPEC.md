@@ -28,7 +28,7 @@ CloutChaser/
 ├── LICENSE                          # GNU AGPL-3.0-only License
 ├── crew-persona.json                # Canon §4.5 self-describing persona manifest (id, pipelinePriority, storeFile, installerTargets)
 ├── .cloutchaser.json                # Sanitized single-owner repo-local CloutChaser store (shared: true by default)
-├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.1.8")
+├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.2.0")
 ├── plugin.json                      # Root plugin manifest ("skills": "./skills", "agents": "./agents", NO hooks key)
 ├── gemini-extension.json            # Gemini CLI extension manifest (contextFileName: "AGENTS.md")
 ├── favicon.ico                      # Root multi-resolution ICO (16/32/48/64/128/256px)
