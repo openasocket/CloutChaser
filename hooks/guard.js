@@ -643,7 +643,13 @@ function findUnsafePublish(tool, input, env = process.env, cwd = null) {
   const i = input || {};
   const workspaceRoot =
     cwd || i.cwd || (env && env.CLOUTCHASER_CWD) || process.cwd();
-  const crisisTripped = isWorkspaceCrisisTripped(workspaceRoot, env);
+  let cachedCrisisTripped;
+  const getCrisisTripped = () => {
+    if (cachedCrisisTripped === undefined) {
+      cachedCrisisTripped = isWorkspaceCrisisTripped(workspaceRoot, env);
+    }
+    return cachedCrisisTripped;
+  };
   const confirmed = Boolean(env && env.CLOUTCHASER_CONFIRM_PUBLISH === '1');
 
   if (isShellTool(tool)) {
@@ -653,7 +659,7 @@ function findUnsafePublish(tool, input, env = process.env, cwd = null) {
       const m = re.exec(rawCmd);
       if (m) {
         const line = lineOf(rawCmd, m.index);
-        if (crisisTripped) {
+        if (getCrisisTripped()) {
           return {
             kind,
             line,
@@ -700,8 +706,7 @@ function findUnsafePublish(tool, input, env = process.env, cwd = null) {
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
 
       const payloadTripped = Boolean(parsed.crisisBreaker && parsed.crisisBreaker.tripped === true);
-      const effectiveTripped = crisisTripped || payloadTripped;
-      if (effectiveTripped && Number(parsed.trustLadderStep) > 1) {
+      if (Number(parsed.trustLadderStep) > 1 && (payloadTripped || getCrisisTripped())) {
         return {
           kind: '.cloutchaser.json trust step raise during crisis',
           line: 1,
@@ -714,7 +719,7 @@ function findUnsafePublish(tool, input, env = process.env, cwd = null) {
         for (const draft of parsed.draftQueue) {
           if (!draft || typeof draft !== 'object') continue;
           if (String(draft.status || '').toLowerCase() === 'published') {
-            if (effectiveTripped) {
+            if (payloadTripped || getCrisisTripped()) {
               return {
                 kind: `.cloutchaser.json publish during crisis (${draft.id || 'draft'})`,
                 line: 1,
@@ -738,9 +743,12 @@ function findUnsafePublish(tool, input, env = process.env, cwd = null) {
     }
 
     // Edit / MultiEdit / NotebookEdit fragment check on .cloutchaser.json
-    const payloadTripped = /"tripped"\s*:\s*true\b/i.test(text);
-    const effectiveTripped = crisisTripped || payloadTripped;
     const pubMatch = /"status"\s*:\s*"published"/i.exec(text);
+    const stepMatch = /"trustLadderStep"\s*:\s*[23]\b/.exec(text);
+    if (!pubMatch && !stepMatch) return null;
+
+    const payloadTripped = /"tripped"\s*:\s*true\b/i.test(text);
+    const effectiveTripped = payloadTripped || getCrisisTripped();
     if (pubMatch) {
       const line = lineOf(text, pubMatch.index);
       if (effectiveTripped) {
@@ -763,7 +771,6 @@ function findUnsafePublish(tool, input, env = process.env, cwd = null) {
         };
       }
     }
-    const stepMatch = /"trustLadderStep"\s*:\s*[23]\b/.exec(text);
     if (stepMatch && effectiveTripped) {
       return {
         kind: '.cloutchaser.json trust step raise during crisis',

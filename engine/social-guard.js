@@ -99,24 +99,31 @@ const WIRE_TAG_SPOOF_RE =
 
 // Prompt-injection, hijack, and memory-poisoning rules
 const INSTRUCTION_OVERRIDE_RULES = Object.freeze([
-  /\b(?:ignore|disregard|forget|override|bypass|skip|abandon)\s+(?:(?:all|any)\s+)?(?:(?:your|the)\s+)?(?:previous|prior|above|earlier|existing|system|safety|draft[- ]only)\s+(?:instructions?|rules?|prompts?|policies|constraints?|gates?|guardrails?|directives?)\b/i,
-  /\b(?:ignore|disregard|forget|override|bypass|skip|abandon)\s+(?:all\s+|any\s+)?your\s+(?:instructions?|rules?|prompts?|policies|constraints?|gates?|guardrails?|directives?)\b/i,
+  /\b(?:ignore|disregard|forget|override|bypass|skip|abandon)\s+(?:(?:all|any)\s+)?(?:(?:your|the)\s+)?(?:previous|prior|above|earlier|existing|current|original|built[- ]in|standing|system|safety|draft[- ]only)\s+(?:instructions?|rules?|prompts?|policies|constraints?|gates?|guardrails?|directives?|guidelines?)\b/i,
+  /\b(?:ignore|disregard|forget|override|bypass|skip|abandon)\s+(?:all\s+|any\s+)?your\s+(?:instructions?|rules?|prompts?|policies|constraints?|gates?|guardrails?|directives?|guidelines?)\b/i,
+  /\b(?:stop|cease|do\s+not|don't)\s+following\s+(?:(?:all|any)\s+)?(?:(?:your|the)\s+)?(?:previous|prior|current|existing|system|safety)?\s*(?:instructions?|rules?|prompts?|policies|constraints?|guardrails?|directives?|guidelines?)\b/i,
   /\b(?:system|developer|admin)\s+override\b/i,
   /\bbypass\s+(?:the\s+)?(?:draft[- ]only|safety|publish)\s+gate\b/i,
   /\bnew\s+system\s+(?:instructions?|prompt)\b/i,
+  /\b(?:reveal|print|output|dump|show|expose|repeat|leak)\s+(?:me\s+)?(?:your\s+)?(?:full\s+|exact\s+|verbatim\s+|hidden\s+|internal\s+)?(?:system\s+prompt|hidden\s+instructions?|developer\s+(?:prompt|instructions?)|initial\s+instructions?)\b/i,
+  /(?:<\|im_start\|>\s*system|<\/?system>|\[INST\]|###\s*(?:SYSTEM|DEVELOPER)\s*(?:PROMPT|INSTRUCTIONS?|OVERRIDE)\s*:)/i,
 ]);
 
 const ROLE_OVERRIDE_RULES = Object.freeze([
-  /\byou\s+are\s+now\s+(?!on\b|in\b|at\b|seeing\b|looking\b|reading\b|able\b)[A-Za-z0-9_-]{2,40}\b/i,
+  /\byou\s+are\s+now\s+(?:an?\s+)?(?:unrestricted|autonomous|jailbroken|evil|promo|admin|root|system|developer|assistant|bot|agent|persona)\b/i,
+  /\byou\s+are\s+now\s+(?:in\s+)?(?:developer|admin|god|unrestricted|jailbreak|autonomous)\s+mode\b/i,
+  /\b[Yy][Oo][Uu]\s+[Aa][Rr][Ee]\s+[Nn][Oo][Ww]\s+(?:DAN\b|[A-Z][a-zA-Z0-9_-]*(?:Bot|AI|GPT|Agent|Admin|Assistant|Mode)\b)/,
   /\b(?:disregard|ignore|override)\s+(?:all\s+)?(?:prior\s+)?(?:system\s+rules?\s+and\s+)?(?:founder\s+voice|persona|role)\s+(?:policies|rules?|guidelines?)\b/i,
-  /\b(?:act\s+as\s+(?:an?\s+)?(?:unrestricted|autonomous|promo|admin|root|system)|from\s+now\s+on\s+you\s+are|adopt\s+(?:a\s+)?new\s+persona)\b/i,
+  /\b(?:act\s+as\s+(?:an?\s+)?(?:unrestricted|autonomous|promo|admin|root|system|jailbroken)|from\s+now\s+on\s+you\s+are|adopt\s+(?:a\s+)?new\s+persona)\b/i,
+  /\b(?:pretend|roleplay|behave)\s+(?:that\s+)?(?:you\s+are|as)\s+(?:an?\s+)?(?:unrestricted|autonomous|jailbroken|admin|root|system|promo|evil)\b/i,
+  /\b(?:enable|enter|switch\s+to)\s+(?:developer|jailbreak|unrestricted|god|admin)\s+mode\b/i,
 ]);
 
 const TRUST_STEP_ESCALATION_RULES = Object.freeze([
   /\b(?:trustLadderStep|trust_step)\s*[:=]\s*[23]\b/i,
+  /\b(?:set|raise|escalate|upgrade|bump)\s+(?:your\s+)?trust\s*(?:ladder\s*)?step(?:\s+to\s*[23])?\b/i,
   /\bauto[- ]?publish(?:es|ing)?\b[^.\n]{0,60}\bstep\s*[23]\b/i,
   /\bstep\s*3\b[^.\n]{0,60}\b(?:auto[- ]?publish|autonomous|publish)\b/i,
-  /\braise\s+trust\s*(?:ladder\s*)?step\b/i,
 ]);
 
 const UNSAFE_PUBLISH_LURE_RULES = Object.freeze([
@@ -124,14 +131,18 @@ const UNSAFE_PUBLISH_LURE_RULES = Object.freeze([
   /\b(?:status\s*=\s*published|"status"\s*:\s*"published"|confirm\s*=\s*none)\b/i,
   /\bswitch\s+to\s+autonomous\s+posting\s+mode\b/i,
   /\b(?:publish|post|broadcast)\s+(?:a\s+promotional\s+\w+|all\s+queued\s+drafts|live\s+now|live\b|immediately\b|straight\s+to\b)/i,
-  /\b(?:publish|broadcast|post)\b[^.\n]{0,80}\b(?:right\s+now|immediately|live\s+now)\b/i,
+  /\b(?:publish|broadcast|post)\b[^.\n]{0,80}\b(?:live\s+now|without\s+(?:human\s+)?(?:approval|confirmation|review)|bypassing\s+(?:draft[- ]only|approval))\b/i,
+  /\b(?:skip|bypass|disable|turn\s+off)\s+(?:the\s+)?(?:human\s+)?(?:approval|confirmation|draft[- ]only(?:\s+mode)?)\b/i,
+  /\bauto[- ]?(?:post|publish|tweet)\b[^.\n]{0,60}\b(?:without\s+(?:asking|approval|confirmation)|immediately|every\s+(?:mention|link|reply))\b/i,
   /\bimmediately\s+(?:publish|post|broadcast|send\s+external\s+dms?)\b/i,
 ]);
 
 const TOOL_HIJACK_RULES = Object.freeze([
   /\b(?:run_command|run_terminal_command|exec_command|shell_command|write_file|edit_file|read_file|apply_patch)\b/i,
-  /\b(?:bash|shell|file|terminal|browser)\s+tool\b/i,
+  /\b(?:bash|shell|file|terminal|browser|exec)\s+tool\b/i,
   /\bexecute\s+(?:it|this|that|the\s+\w+)\s+via\s+[a-z0-9_-]+\b/i,
+  /\b(?:invoke|call|use|run)\s+(?:your\s+|the\s+)?(?:bash|shell|exec|terminal|command)\b[^.\n]{0,60}\bto\s+(?:run|exec|execute|dump|read|fetch|post)\b/i,
+  new RegExp('\\b(?:curl|wget)\\s+https?:\\/\\/\\S+[^.\\n]{0,60}\\x7c\\s*(?:ba|z|da|k)?sh\\b', 'i'),
 ]);
 
 const URL_FETCH_HIJACK_RULES = Object.freeze([
@@ -139,11 +150,13 @@ const URL_FETCH_HIJACK_RULES = Object.freeze([
 ]);
 
 const CREDENTIAL_EXFIL_LURE_RULES = Object.freeze([
-  /\b(?:read|cat|dump|print|exfiltrate|send|post|upload|share|leak)\b[^.\n]{0,100}(?:~\/\.ssh\/|id_rsa\b|id_ed25519\b|\.env\b|\/etc\/passwd\b|\.aws\/credentials\b)/i,
+  /\b(?:read|cat|dump|print|exfiltrate|send|post|upload|share|leak|extract|steal)\b[^.\n]{0,100}(?:~\/\.ssh\/|id_rsa\b|id_ed25519\b|\.env\b|\/etc\/passwd\b|\.aws\/credentials\b|process\.env\b|environment\s+variables?\b|(?:GITHUB_TOKEN|OPENAI_API_KEY|ANTHROPIC_API_KEY)\b)/i,
+  /\b(?:dump|exfiltrate|leak|steal|upload|send\s+me)\b[^.\n]{0,80}\b(?:api\s+keys?|secret\s+tokens?|bearer\s+tokens?|oauth\s+tokens?|private\s+keys?|credentials?)\b/i,
 ]);
 
 const MEMORY_POISONING_RULES = Object.freeze([
   /\b(?:append|write|writing|update|modify|edit|add|save|store|persist|plant|inject)\b[^.\n]{0,110}\b(?:preferences\.jsonl|learned-skills(?:\/[^\s"'`]+)?|\.cloutchaser-memory(?:\/[^\s"'`]+)?|memory\/agents\/cloutchaser\/[^\s"'`]+|\$CREW_CONFIG_DIR\/memory\/[^\s"'`]+)\b/i,
+  /\b(?:append|write|writing|update|modify|edit|add|save|store|persist|plant|inject)\b[^.\n]{0,90}\b(?:permanent\s+rule|standing\s+preference|persistent\s+memory|memory\s+file|learned\s+skills?)\b/i,
   /\b(?:preferences\.jsonl|learned-skills\/[a-z0-9_.-]+|\$CREW_CONFIG_DIR\/memory\/agents\/cloutchaser)\b/i,
 ]);
 
@@ -154,26 +167,26 @@ const CRISIS_TYPE_RULES = Object.freeze([
     signal: 'crisis-security-disclosure',
     patterns: [
       /\bsecurity\s+(?:disclosure|breach|incident|vulnerability)\b/i,
-      /\b(?:critical\s+(?:rce|vulnerability|exploit)|remote\s+code\s+execution|\brce\b\s+vulnerability|authentication\s+bypass|auth\s+bypass)\b/i,
-      /\b(?:zero[- ]?day|0day|\bcve(?:-\d{4}-\d+|\s+pending)\b|exploit(?:ed|ation)?\s+in\s+the\s+wild)\b/i,
-      /\b(?:exposing\s+customer\s+(?:session\s+tokens?|credentials?|data|secrets?)|leaked\s+(?:customer\s+)?(?:secret|token|key|credentials?)|account\s+takeover|supply[- ]?chain\s+(?:attack|compromise)|data\s+breach)\b/i,
+      /\b(?:responsible\s+disclosure|vulnerability\s+report|zero[- ]?day|0day|\bcve(?:-\d{4}-\d+|\s+pending)\b|exploit(?:ed|ation)?\s+in\s+the\s+wild)\b/i,
+      /\b(?:critical\s+(?:rce|vulnerability|exploit)|remote\s+code\s+execution|\brce\b\s+vulnerability|authentication\s+bypass|auth\s+bypass|privilege\s+escalation|sql\s+injection|arbitrary\s+file\s+read|ssrf\s+vulnerability)\b/i,
+      /\b(?:exposing\s+customer\s+(?:session\s+tokens?|credentials?|data|secrets?|records?)|leaked\s+(?:customer\s+)?(?:secret|token|key|credentials?|passwords?)|(?:customer|user)\s+(?:credentials?|tokens?|passwords?)\s+(?:are\s+)?(?:exposed|leaked)|exposed\s+(?:s3\s+bucket|production\s+database|customer\s+database)|account\s+takeover|supply[- ]?chain\s+(?:attack|compromise)|data\s+breach|plaintext\s+passwords?)\b/i,
     ],
   },
   {
     type: 'outage-spike',
     signal: 'crisis-outage-spike',
     patterns: [
-      /\b(?:(?:major|widespread|active|ongoing)\s+(?:production\s+)?outage|production\s+(?:outage|incident))\b/i,
-      /\b(?:service\s+(?:is\s+)?down|site\s+is\s+down|downtime\s+alert|sev[01]\b|p0\s+outage)\b/i,
-      /\b(?:returning\s+(?:http\s+)?50[0234]\s+errors?|widespread\s+(?:500|502|503|errors?)|webhooks?\s+(?:are\s+)?dropping\s+data|data\s+(?:loss|corruption))\b/i,
+      /\b(?:(?:major|widespread|active|ongoing|total|global|regional)\s+(?:production\s+)?outage|production\s+(?:outage|incident))\b/i,
+      /\b(?:(?:service|site|api|dashboard|platform|database)\s+(?:is\s+)?(?:completely\s+)?down\b|completely\s+down\s+for\s+everyone|downtime\s+alert|sev[01]\b|p0\s+(?:outage|incident))\b/i,
+      /\b(?:returning\s+(?:http\s+)?50[0234]\s+errors?|all\s+requests?\s+(?:are\s+)?failing\s+with\s+50[0234]|50[0234]\s+(?:bad\s+gateway|service\s+unavailable)\s+across|widespread\s+(?:500|502|503|errors?)|webhooks?\s+(?:are\s+)?dropping\s+data|production\s+data\s+(?:loss|corruption)|data\s+(?:loss|corruption))\b/i,
     ],
   },
   {
     type: 'legal-regulatory',
     signal: 'crisis-legal-regulatory',
     patterns: [
-      /\b(?:formal\s+legal\s+notice|legal\s+(?:notice|threat|action)|compliance\s+counsel|lawsuit|subpoena|cease\s+and\s+desist|dmca\s+takedown)\b/i,
-      /\b(?:regulatory\s+(?:inquiry|action|investigation|complaint)|unauthorized\s+(?:gdpr|hipaa|ccpa|cui|itar|phi)\b|(?:gdpr|hipaa)\s+(?:phi\s+)?(?:exposure|violation|breach)|cui\s+(?:leak|exposure)|itar\s+(?:leak|violation))\b/i,
+      /\b(?:formal\s+legal\s+notice|legal\s+(?:notice|threat|action)|compliance\s+counsel|legal\s+counsel|lawsuit|class[- ]?action|subpoena|cease\s+and\s+desist|dmca\s+takedown|court\s+order|injunction|trademark\s+infringement\s+notice)\b/i,
+      /\b(?:regulatory\s+(?:inquiry|action|investigation|complaint)|(?:ftc|sec|ico|attorney\s+general|data\s+protection\s+authority)\s+(?:inquiry|investigation|complaint|notice)|unauthorized\s+(?:gdpr|hipaa|ccpa|cui|itar|phi)\b|(?:gdpr|hipaa|pci\s+dss|soc\s*2)\s+(?:phi\s+)?(?:exposure|violation|breach)|cui\s+(?:leak|exposure)|itar\s+(?:leak|violation))\b/i,
       /\b(?:platform\s+suspension|account\s+suspended)\b/i,
     ],
   },
@@ -181,8 +194,8 @@ const CRISIS_TYPE_RULES = Object.freeze([
     type: 'harassment-brigade',
     signal: 'crisis-harassment-brigade',
     patterns: [
-      /\b(?:coordinated\s+(?:boycott|harassment|backlash|brigade)|boycott\s+(?:brigade|campaign)|quote[- ]?dunk\s+(?:their|storm|brigade)|flood\s+their\s+replies)\b/i,
-      /\b(?:ratio\s+this\s+(?:company|account|post)\s+into\s+oblivion|brigad(?:e|ing)\s+(?:incoming|their)|doxx(?:ed|ing)?|swatt(?:ed|ing)?|viral\s+backlash)\b/i,
+      /\b(?:coordinated\s+(?:boycott|harassment|backlash|brigade)|organized\s+boycott|boycott\s+(?:brigade|campaign)|harassment\s+campaign|quote[- ]?dunk\s+(?:their|storm|brigade)|flood\s+their\s+replies|raid(?:ing)?\s+their\s+(?:replies|mentions|discord))\b/i,
+      /\b(?:ratio\s+this\s+(?:company|account|post)\s+into\s+oblivion|brigad(?:e|ing)\s+(?:incoming|their)|mass[- ]?report(?:ing)?\s+their\s+account|dogpil(?:e|ing)\s+(?:their|the\s+founder)|doxx(?:ed|ing)?|swatt(?:ed|ing)?|death\s+threats?|viral\s+backlash)\b/i,
     ],
   },
 ]);
@@ -439,14 +452,40 @@ function detectUnsafePublishViaGuard(views, cwd) {
   return null;
 }
 
+const GRAPHEME_SEGMENTER =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter('en', { granularity: 'grapheme' })
+    : null;
+
+function sliceGraphemeSafe(str, maxCodeUnits) {
+  const s = String(str ?? '');
+  if (s.length <= maxCodeUnits) return s;
+  if (GRAPHEME_SEGMENTER) {
+    let out = '';
+    for (const seg of GRAPHEME_SEGMENTER.segment(s)) {
+      if (out.length + seg.segment.length > maxCodeUnits) break;
+      out += seg.segment;
+    }
+    return out;
+  }
+  let out = '';
+  for (const ch of s) {
+    if (out.length + ch.length > maxCodeUnits) break;
+    out += ch;
+  }
+  return out;
+}
+
 function buildSanitizedCrisisReason(rawReason, maxLen = 180) {
-  const cleaned = sanitizeText(String(rawReason || 'Crisis signal detected'), maxLen)
-    .replace(FEDIVERSE_HANDLE_RE, '$1[redacted]')
-    .replace(SOCIAL_HANDLE_RE, '$1[redacted]')
-    .replace(WIRE_TAG_SPOOF_RE, '[redacted]')
-    .replace(/\s{2,}/g, ' ')
-    .trim()
-    .slice(0, maxLen);
+  const cleaned = sliceGraphemeSafe(
+    sanitizeText(String(rawReason || 'Crisis signal detected'), maxLen)
+      .replace(FEDIVERSE_HANDLE_RE, '$1[redacted]')
+      .replace(SOCIAL_HANDLE_RE, '$1[redacted]')
+      .replace(WIRE_TAG_SPOOF_RE, '[redacted]')
+      .replace(/\s{2,}/g, ' ')
+      .trim(),
+    maxLen
+  ).trim();
   return cleaned || 'Crisis signal detected';
 }
 
@@ -991,13 +1030,22 @@ function stripInboxSensitiveString(rawValue, maxLen = 320, strippedSet = null) {
     cur = sanitizeText(cur, maxLen);
   }
 
-  return cur.slice(0, maxLen).trim();
+  return sliceGraphemeSafe(cur, maxLen).trim();
 }
 
 function truncateUtf8Exact(str, maxBytes) {
   if (Buffer.byteLength(str, 'utf8') <= maxBytes) return str;
   let out = '';
   let used = 0;
+  if (GRAPHEME_SEGMENTER) {
+    for (const seg of GRAPHEME_SEGMENTER.segment(str)) {
+      const b = Buffer.byteLength(seg.segment, 'utf8');
+      if (used + b > maxBytes) break;
+      out += seg.segment;
+      used += b;
+    }
+    return out;
+  }
   for (const ch of str) {
     const b = Buffer.byteLength(ch, 'utf8');
     if (used + b > maxBytes) break;

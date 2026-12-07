@@ -968,13 +968,26 @@ function analyzeVoiceCadenceAndOverlap(input, options = {}) {
   const perDraft = [];
   const repeatedHooks = [];
 
-  // 1. Cross-channel copy-paste similarity across distinct platforms
+  // 1. Cross-channel copy-paste similarity across distinct platforms (precompute shingle sets once)
+  const shingleSets = drafts.map((d) => buildShingles(d.text, 3));
   for (let i = 0; i < drafts.length; i += 1) {
+    const setA = shingleSets[i];
     for (let j = i + 1; j < drafts.length; j += 1) {
       const a = drafts[i];
       const b = drafts[j];
       if (!a.platform || !b.platform || a.platform === b.platform) continue;
-      const similarity = computeShingleJaccard(a.text, b.text, 3);
+      const setB = shingleSets[j];
+      let similarity = 0;
+      if (setA.size > 0 && setB.size > 0) {
+        let intersection = 0;
+        const smaller = setA.size <= setB.size ? setA : setB;
+        const larger = setA.size <= setB.size ? setB : setA;
+        for (const item of smaller) {
+          if (larger.has(item)) intersection += 1;
+        }
+        const union = setA.size + setB.size - intersection;
+        similarity = union === 0 ? 0 : Number((intersection / union).toFixed(4));
+      }
       const isViolation = similarity > threshold;
       overlaps.push({
         platforms: [a.platform, b.platform],
@@ -1496,6 +1509,35 @@ function lintDraft(arg1, arg2, arg3) {
 // ---------------------------------------------------------------------------
 
 const ABBREVIATION_END_RE = /\b(?:e\.g|i\.e|vs|etc|dr|mr|mrs|ms|prof|sr|jr|st|fig|no|v\d+(?:\.\d+)*)\.$/i;
+const CJK_CHAR_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\uFF00-\uFFEF]/u;
+const CJK_SENTENCE_SPLIT_RE = /([。！？]+[」』）】"'”’）\]]*)/u;
+const SOFT_BREAK_CHAR_RE = /^[、，；：,;:·—–-]$/;
+
+function segmentGraphemes(text) {
+  const s = String(text ?? '');
+  if (!s) return [];
+  if (GRAPHEME_SEGMENTER) {
+    const out = [];
+    for (const seg of GRAPHEME_SEGMENTER.segment(s)) {
+      out.push(seg.segment);
+    }
+    return out;
+  }
+  return Array.from(s);
+}
+
+function joinUnitsNaturally(left, right) {
+  if (!left) return right;
+  if (!right) return left;
+  const leftGraphemes = segmentGraphemes(left);
+  const rightGraphemes = segmentGraphemes(right);
+  const lastG = leftGraphemes[leftGraphemes.length - 1] || '';
+  const firstG = rightGraphemes[0] || '';
+  if (CJK_CHAR_RE.test(lastG) && CJK_CHAR_RE.test(firstG)) {
+    return `${left}${right}`;
+  }
+  return `${left} ${right}`;
+}
 
 function splitParagraphIntoSentences(paragraph) {
   const tokens = paragraph.trim().split(/\s+/).filter(Boolean);
@@ -1506,9 +1548,38 @@ function splitParagraphIntoSentences(paragraph) {
 
   for (let i = 0; i < tokens.length; i += 1) {
     const tok = tokens[i];
-    current.push(tok);
     const isUrl = /^https?:\/\//i.test(tok);
-    const endsSentence = !isUrl && /[.!?…]["')\]”’]*$/.test(tok) && !ABBREVIATION_END_RE.test(tok);
+
+    if (!isUrl && /[。！？]/u.test(tok)) {
+      // Split unspaced CJK sentences while keeping sentence-ending punctuation attached.
+      const parts = tok.split(CJK_SENTENCE_SPLIT_RE).filter(Boolean);
+      let buf = '';
+      for (let p = 0; p < parts.length; p += 1) {
+        const piece = parts[p];
+        if (CJK_SENTENCE_SPLIT_RE.test(piece)) {
+          buf += piece;
+          current.push(buf);
+          sentences.push(current.join(' '));
+          current = [];
+          buf = '';
+        } else {
+          if (buf) {
+            current.push(buf);
+          }
+          buf = piece;
+        }
+      }
+      if (buf) {
+        current.push(buf);
+      }
+      continue;
+    }
+
+    current.push(tok);
+    const endsSentence =
+      !isUrl &&
+      /[.!?…؟۔]["')\]”’»]*$/u.test(tok) &&
+      !ABBREVIATION_END_RE.test(tok);
     if (endsSentence && i < tokens.length - 1) {
       sentences.push(current.join(' '));
       current = [];
@@ -1520,22 +1591,68 @@ function splitParagraphIntoSentences(paragraph) {
   return sentences;
 }
 
+function splitOversizedTokenByGraphemes(token, maxChars, spec) {
+  if (/^https?:\/\//i.test(token)) {
+    return [token];
+  }
+  if (measureWeightedLength(token, spec).weightedLength <= maxChars) {
+    return [token];
+  }
+  const graphemes = segmentGraphemes(token);
+  const chunks = [];
+  let idx = 0;
+
+  while (idx < graphemes.length) {
+    const end = Math.min(graphemes.length, idx + maxChars);
+    let splitAt = end;
+
+    if (end < graphemes.length) {
+      // Prefer a natural soft CJK/punctuation boundary in the final 30% of the chunk.
+      const minSoft = idx + Math.max(1, Math.floor(maxChars * 0.7));
+      for (let k = end - 1; k >= minSoft; k -= 1) {
+        if (SOFT_BREAK_CHAR_RE.test(graphemes[k])) {
+          splitAt = k + 1;
+          break;
+        }
+      }
+    }
+
+    let chunk = graphemes.slice(idx, splitAt).join('');
+    // Verify against platform weightedLength (handles any URLs embedded inside a token).
+    while (splitAt > idx + 1 && measureWeightedLength(chunk, spec).weightedLength > maxChars) {
+      splitAt -= 1;
+      chunk = graphemes.slice(idx, splitAt).join('');
+    }
+    chunks.push(chunk);
+    idx = splitAt;
+  }
+
+  return chunks;
+}
+
 function packWordsWithoutCuttingUrls(text, maxChars, spec) {
   const words = text.trim().split(/\s+/).filter(Boolean);
   const chunks = [];
   let current = '';
 
   for (const word of words) {
-    if (!current) {
-      current = word;
-      continue;
-    }
-    const candidate = `${current} ${word}`;
-    if (measureWeightedLength(candidate, spec).weightedLength <= maxChars) {
-      current = candidate;
-    } else {
-      chunks.push(current);
-      current = word;
+    const pieces =
+      measureWeightedLength(word, spec).weightedLength > maxChars && !/^https?:\/\//i.test(word)
+        ? splitOversizedTokenByGraphemes(word, maxChars, spec)
+        : [word];
+
+    for (const piece of pieces) {
+      if (!current) {
+        current = piece;
+        continue;
+      }
+      const candidate = joinUnitsNaturally(current, piece);
+      if (measureWeightedLength(candidate, spec).weightedLength <= maxChars) {
+        current = candidate;
+      } else {
+        chunks.push(current);
+        current = piece;
+      }
     }
   }
   if (current) chunks.push(current);
@@ -1561,7 +1678,7 @@ function packParagraphsForLimit(paragraphs, maxChars, spec) {
       }
       return false;
     }
-    const candidate = `${current}${joiner}${unit}`;
+    const candidate = joiner === 'auto' ? joinUnitsNaturally(current, unit) : `${current}${joiner}${unit}`;
     if (measureWeightedLength(candidate, spec).weightedLength <= maxChars) {
       current = candidate;
       return true;
@@ -1579,7 +1696,7 @@ function packParagraphsForLimit(paragraphs, maxChars, spec) {
 
     const sentences = splitParagraphIntoSentences(para);
     for (const sentence of sentences) {
-      if (appendUnit(sentence, ' ')) continue;
+      if (appendUnit(sentence, 'auto')) continue;
       flush();
       if (measureWeightedLength(sentence, spec).weightedLength <= maxChars) {
         current = sentence;
@@ -1587,7 +1704,7 @@ function packParagraphsForLimit(paragraphs, maxChars, spec) {
       }
       const wordChunks = packWordsWithoutCuttingUrls(sentence, maxChars, spec);
       for (const chunk of wordChunks) {
-        if (!appendUnit(chunk, ' ')) {
+        if (!appendUnit(chunk, 'auto')) {
           flush();
           current = chunk;
         }
@@ -1782,13 +1899,61 @@ function splitThread(arg1, arg2, arg3) {
 // Dual-Theme Contrast Math (WCAG 2.2 AA + APCA-W3 Fallback + Crew Foundry)
 // ---------------------------------------------------------------------------
 
+function parseRgbChannelToken(tok) {
+  const raw = String(tok || '').trim();
+  if (!raw) return null;
+  if (raw.endsWith('%')) {
+    const pct = parseFloat(raw.slice(0, -1));
+    if (!Number.isFinite(pct)) return null;
+    return Math.min(255, Math.max(0, (pct / 100) * 255));
+  }
+  const num = parseFloat(raw);
+  if (!Number.isFinite(num)) return null;
+  return Math.min(255, Math.max(0, num));
+}
+
+function parseAlphaToken(tok) {
+  if (tok === undefined || tok === null || tok === '') return 1;
+  const raw = String(tok).trim();
+  const num = raw.endsWith('%') ? parseFloat(raw.slice(0, -1)) / 100 : parseFloat(raw);
+  if (!Number.isFinite(num)) return null;
+  return Math.min(1, Math.max(0, num));
+}
+
+function hslToRgb(hDeg, sPct, lPct) {
+  const h = ((hDeg % 360) + 360) % 360;
+  const s = Math.min(1, Math.max(0, sPct / 100));
+  const l = Math.min(1, Math.max(0, lPct / 100));
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r1 = 0;
+  let g1 = 0;
+  let b1 = 0;
+  if (h < 60) [r1, g1, b1] = [c, x, 0];
+  else if (h < 120) [r1, g1, b1] = [x, c, 0];
+  else if (h < 180) [r1, g1, b1] = [0, c, x];
+  else if (h < 240) [r1, g1, b1] = [0, x, c];
+  else if (h < 300) [r1, g1, b1] = [x, 0, c];
+  else [r1, g1, b1] = [c, 0, x];
+  return [
+    Math.round((r1 + m) * 255),
+    Math.round((g1 + m) * 255),
+    Math.round((b1 + m) * 255),
+  ];
+}
+
 /**
- * Parse `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, `rgb()`, `rgba()`, or basic CSS
- * named color strings into `{ r, g, b, a, hex }` (`r,g,b` in 0..255, `a` in 0..1).
+ * Parse `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, `rgb()`, `rgba()`, `hsl()`,
+ * `hsla()`, or basic CSS named color strings into `{ r, g, b, a, hex }`
+ * (`r,g,b` in 0..255, `a` in 0..1).
  */
 function parseCssColor(colorStr) {
   if (typeof colorStr !== 'string') return null;
-  const s = colorStr.trim().toLowerCase();
+  const s = colorStr
+    .replace(/\s*!important\s*$/i, '')
+    .trim()
+    .toLowerCase();
   if (!s) return null;
 
   if (Object.prototype.hasOwnProperty.call(NAMED_CSS_COLORS, s)) {
@@ -1828,19 +1993,35 @@ function parseCssColor(colorStr) {
   }
 
   const rgbMatch =
-    /^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})(?:\s*[,/]\s*([0-9.]+%?))?\s*\)$/.exec(
+    /^rgba?\(\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)%?)\s*[,\s]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)%?)\s*[,\s]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)%?)(?:\s*[,/]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)%?))?\s*\)$/.exec(
       s
     );
   if (rgbMatch) {
-    const r = Math.min(255, Math.max(0, Number(rgbMatch[1])));
-    const g = Math.min(255, Math.max(0, Number(rgbMatch[2])));
-    const b = Math.min(255, Math.max(0, Number(rgbMatch[3])));
-    let a = 1;
-    if (rgbMatch[4] !== undefined) {
-      a = rgbMatch[4].endsWith('%')
-        ? Math.min(1, Math.max(0, parseFloat(rgbMatch[4]) / 100))
-        : Math.min(1, Math.max(0, parseFloat(rgbMatch[4])));
+    const r = parseRgbChannelToken(rgbMatch[1]);
+    const g = parseRgbChannelToken(rgbMatch[2]);
+    const b = parseRgbChannelToken(rgbMatch[3]);
+    const a = parseAlphaToken(rgbMatch[4]);
+    if (r === null || g === null || b === null || a === null) return null;
+    return { r, g, b, a, hex: rgbToHex(r, g, b) };
+  }
+
+  const hslMatch =
+    /^hsla?\(\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))(deg|rad|grad|turn)?\s*[,\s]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))%\s*[,\s]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))%(?:\s*[,/]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)%?))?\s*\)$/.exec(
+      s
+    );
+  if (hslMatch) {
+    let h = parseFloat(hslMatch[1]);
+    const unit = hslMatch[2] || 'deg';
+    if (unit === 'rad') h = (h * 180) / Math.PI;
+    else if (unit === 'grad') h = h * 0.9;
+    else if (unit === 'turn') h = h * 360;
+    const sat = parseFloat(hslMatch[3]);
+    const lig = parseFloat(hslMatch[4]);
+    const a = parseAlphaToken(hslMatch[5]);
+    if (!Number.isFinite(h) || !Number.isFinite(sat) || !Number.isFinite(lig) || a === null) {
+      return null;
     }
+    const [r, g, b] = hslToRgb(h, sat, lig);
     return { r, g, b, a, hex: rgbToHex(r, g, b) };
   }
 
@@ -1852,16 +2033,37 @@ function rgbToHex(r, g, b) {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
 }
 
+function compositeOver(fgRgb, bgRgb) {
+  const a =
+    typeof fgRgb.a === 'number' && Number.isFinite(fgRgb.a)
+      ? Math.min(1, Math.max(0, fgRgb.a))
+      : 1;
+  if (a >= 0.9999) {
+    return {
+      r: Math.min(255, Math.max(0, fgRgb.r)),
+      g: Math.min(255, Math.max(0, fgRgb.g)),
+      b: Math.min(255, Math.max(0, fgRgb.b)),
+      a: 1,
+      hex: rgbToHex(fgRgb.r, fgRgb.g, fgRgb.b),
+    };
+  }
+  const r = fgRgb.r * a + bgRgb.r * (1 - a);
+  const g = fgRgb.g * a + bgRgb.g * (1 - a);
+  const b = fgRgb.b * a + bgRgb.b * (1 - a);
+  return { r, g, b, a: 1, hex: rgbToHex(r, g, b) };
+}
+
 function srgbToLinear(channel255) {
-  const c = channel255 / 255;
+  const c = Math.min(1, Math.max(0, channel255 / 255));
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
 function computeWcagContrast(fgRgb, bgRgb) {
+  const fg = fgRgb && typeof fgRgb.a === 'number' && fgRgb.a < 1 ? compositeOver(fgRgb, bgRgb) : fgRgb;
   const l1 =
-    0.2126 * srgbToLinear(fgRgb.r) +
-    0.7152 * srgbToLinear(fgRgb.g) +
-    0.0722 * srgbToLinear(fgRgb.b);
+    0.2126 * srgbToLinear(fg.r) +
+    0.7152 * srgbToLinear(fg.g) +
+    0.0722 * srgbToLinear(fg.b);
   const l2 =
     0.2126 * srgbToLinear(bgRgb.r) +
     0.7152 * srgbToLinear(bgRgb.g) +
@@ -1872,17 +2074,19 @@ function computeWcagContrast(fgRgb, bgRgb) {
 }
 
 function computeApcaLc(fgRgb, bgRgb) {
+  const fg = fgRgb && typeof fgRgb.a === 'number' && fgRgb.a < 1 ? compositeOver(fgRgb, bgRgb) : fgRgb;
+  const clamp255 = (v) => Math.min(255, Math.max(0, v));
   let yTxt =
-    0.2126729 * Math.pow(fgRgb.r / 255, 2.4) +
-    0.7151522 * Math.pow(fgRgb.g / 255, 2.4) +
-    0.072175 * Math.pow(fgRgb.b / 255, 2.4);
+    0.2126729 * Math.pow(clamp255(fg.r) / 255, 2.4) +
+    0.7151522 * Math.pow(clamp255(fg.g) / 255, 2.4) +
+    0.072175 * Math.pow(clamp255(fg.b) / 255, 2.4);
   let yBg =
-    0.2126729 * Math.pow(bgRgb.r / 255, 2.4) +
-    0.7151522 * Math.pow(bgRgb.g / 255, 2.4) +
-    0.072175 * Math.pow(bgRgb.b / 255, 2.4);
+    0.2126729 * Math.pow(clamp255(bgRgb.r) / 255, 2.4) +
+    0.7151522 * Math.pow(clamp255(bgRgb.g) / 255, 2.4) +
+    0.072175 * Math.pow(clamp255(bgRgb.b) / 255, 2.4);
 
-  if (yTxt < 0.022) yTxt += Math.pow(0.022 - yTxt, 1.414);
-  if (yBg < 0.022) yBg += Math.pow(0.022 - yBg, 1.414);
+  if (yTxt <= 0.022) yTxt += Math.pow(0.022 - yTxt, 1.414);
+  if (yBg <= 0.022) yBg += Math.pow(0.022 - yBg, 1.414);
 
   if (Math.abs(yBg - yTxt) < 0.0005) return 0;
 
@@ -1900,12 +2104,12 @@ function computeApcaLc(fgRgb, bgRgb) {
 /**
  * Evaluate foreground-vs-background contrast via optional Crew Foundry
  * `apca_wcag_contrast` (`shell: false`, scrubbed env) with deterministic pure-JS
- * WCAG 2.2 AA and APCA-W3 fallback.
+ * WCAG 2.2 AA and APCA-W3 (SAPC 0.0.98G-4g) fallback.
  */
 function evaluateContrast(fgColor, bgColor, options = {}) {
-  const fg = parseCssColor(fgColor);
+  const fgRaw = parseCssColor(fgColor);
   const bg = parseCssColor(bgColor);
-  if (!fg || !bg) {
+  if (!fgRaw || !bg) {
     return {
       ok: false,
       source: 'local-fallback',
@@ -1919,6 +2123,8 @@ function evaluateContrast(fgColor, bgColor, options = {}) {
       passesApca: false,
     };
   }
+
+  const fg = fgRaw.a < 1 ? compositeOver(fgRaw, bg) : fgRaw;
 
   const minWcag =
     typeof options.minWcag === 'number'
@@ -2062,9 +2268,298 @@ function parseStyleDeclarations(styleStr) {
   return decls;
 }
 
+function resolveCssVars(rawValue, cssVars, depth = 0) {
+  let val = String(rawValue || '').trim();
+  if (!val || depth >= 4 || !val.includes('var(')) return val;
+  return val.replace(/var\(\s*(--[a-z0-9_-]+)\s*(?:,\s*([^)]+))?\)/gi, (_m, varName, fallback) => {
+    const key = varName.toLowerCase();
+    if (cssVars && Object.prototype.hasOwnProperty.call(cssVars, key)) {
+      return resolveCssVars(cssVars[key], cssVars, depth + 1);
+    }
+    return fallback ? resolveCssVars(fallback.trim(), cssVars, depth + 1) : '';
+  });
+}
+
+function extractColorFromCssShorthand(rawValue, cssVars) {
+  const resolved = resolveCssVars(rawValue, cssVars)
+    .replace(/\s*!important\s*$/i, '')
+    .trim();
+  if (!resolved) return null;
+
+  const direct = parseCssColor(resolved);
+  if (direct) return direct;
+
+  const funcMatch = /\b(?:rgba?|hsla?)\([^)]*\)/i.exec(resolved);
+  if (funcMatch) {
+    const parsedFunc = parseCssColor(funcMatch[0]);
+    if (parsedFunc) return parsedFunc;
+  }
+
+  const hexMatch = /#[0-9a-f]{3,8}\b/i.exec(resolved);
+  if (hexMatch) {
+    const parsedHex = parseCssColor(hexMatch[0]);
+    if (parsedHex) return parsedHex;
+  }
+
+  for (const tok of resolved.split(/\s+/)) {
+    const parsedTok = parseCssColor(tok);
+    if (parsedTok) return parsedTok;
+  }
+  return null;
+}
+
+function formatColorToken(parsed, effectiveAlpha = parsed.a) {
+  const a = Math.min(1, Math.max(0, Number.isFinite(effectiveAlpha) ? effectiveAlpha : 1));
+  if (a >= 0.999) return parsed.hex;
+  const r = Math.min(255, Math.max(0, Math.round(parsed.r)));
+  const g = Math.min(255, Math.max(0, Math.round(parsed.g)));
+  const b = Math.min(255, Math.max(0, Math.round(parsed.b)));
+  return `rgba(${r}, ${g}, ${b}, ${Number(a.toFixed(3))})`;
+}
+
+function parseSvgStylesheets(svgText) {
+  const cssVars = {};
+  const rules = [];
+  const styleBlockRe = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+  let sbMatch;
+
+  while ((sbMatch = styleBlockRe.exec(svgText)) !== null) {
+    const css = sbMatch[1]
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    const ruleRe = /([^{}]+)\{([^{}]*)\}/g;
+    let rm;
+    while ((rm = ruleRe.exec(css)) !== null) {
+      const selectorText = rm[1].trim();
+      const decls = parseStyleDeclarations(rm[2]);
+      if (!selectorText || Object.keys(decls).length === 0) continue;
+
+      for (const [k, v] of Object.entries(decls)) {
+        if (k.startsWith('--')) {
+          cssVars[k.toLowerCase()] = v.replace(/\s*!important\s*$/i, '').trim();
+        }
+      }
+
+      const selectors = selectorText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      rules.push({ selectors, decls });
+    }
+  }
+
+  return { cssVars, rules };
+}
+
+function simpleSelectorMatches(selector, tagName, id, classSet) {
+  const clean = selector.trim();
+  if (!clean) return false;
+  // Take the rightmost compound selector (supports descendant/child selectors like `svg .title`).
+  const compound = clean
+    .replace(/:(?:hover|focus|active|visited|first-child|last-child|nth-child\([^)]*\))/gi, '')
+    .split(/[\s>+~]+/)
+    .filter(Boolean)
+    .pop();
+  if (!compound) return false;
+  if (compound === '*' || compound.toLowerCase() === ':root') {
+    return tagName === 'svg' || compound === '*';
+  }
+
+  const tagMatch = /^([a-zA-Z][a-zA-Z0-9_-]*)/.exec(compound);
+  if (tagMatch && tagMatch[1].toLowerCase() !== tagName) {
+    return false;
+  }
+
+  const idMatches = compound.match(/#([a-zA-Z0-9_-]+)/g) || [];
+  for (const rawId of idMatches) {
+    if (!id || rawId.slice(1).toLowerCase() !== id.toLowerCase()) {
+      return false;
+    }
+  }
+
+  const classMatches = compound.match(/\.([a-zA-Z0-9_-]+)/g) || [];
+  for (const rawCls of classMatches) {
+    if (!classSet.has(rawCls.slice(1).toLowerCase())) {
+      return false;
+    }
+  }
+
+  return Boolean(tagMatch || idMatches.length > 0 || classMatches.length > 0);
+}
+
+function getMatchedStyleDecls(tagName, attrs, rules) {
+  const id = (attrs.id || '').trim();
+  const classSet = new Set(
+    String(attrs.class || '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((c) => c.toLowerCase())
+  );
+  const merged = {};
+  for (const rule of rules) {
+    if (rule.selectors.some((sel) => simpleSelectorMatches(sel, tagName, id, classSet))) {
+      for (const [k, v] of Object.entries(rule.decls)) {
+        if (!k.startsWith('--')) merged[k] = v;
+      }
+    }
+  }
+  return merged;
+}
+
+function parseSvgPaintServers(svgText, cssVars, cssRules) {
+  const rawGradients = new Map();
+  const paintServers = new Map();
+
+  const gradRe = /<(linearGradient|radialGradient)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+  let gm;
+  while ((gm = gradRe.exec(svgText)) !== null) {
+    const attrs = parseTagAttrs(gm[2]);
+    const id = (attrs.id || '').trim();
+    if (!id) continue;
+    const hrefRaw = (attrs.href || attrs['xlink:href'] || '').trim();
+    const parentId = hrefRaw.startsWith('#') ? hrefRaw.slice(1) : null;
+    const body = gm[3];
+
+    const stops = [];
+    const stopRe = /<stop\b[^>]*>/gi;
+    let sm;
+    while ((sm = stopRe.exec(body)) !== null) {
+      const sAttrs = parseTagAttrs(sm[0]);
+      const matchedCss = getMatchedStyleDecls('stop', sAttrs, cssRules);
+      const inlineStyle = parseStyleDeclarations(sAttrs.style);
+      const stopColorRaw =
+        inlineStyle['stop-color'] || matchedCss['stop-color'] || sAttrs['stop-color'] || 'black';
+      const stopOpacityRaw =
+        inlineStyle['stop-opacity'] ?? matchedCss['stop-opacity'] ?? sAttrs['stop-opacity'];
+      const parsed = extractColorFromCssShorthand(stopColorRaw, cssVars);
+      if (!parsed) continue;
+      const stopOpacity = stopOpacityRaw !== undefined ? parseFloat(stopOpacityRaw) : 1;
+      const effectiveAlpha =
+        parsed.a * (Number.isFinite(stopOpacity) ? Math.min(1, Math.max(0, stopOpacity)) : 1);
+      stops.push({ parsed, effectiveAlpha });
+    }
+
+    rawGradients.set(id, { id, parentId, stops });
+  }
+
+  // Also support self-closing gradients referencing another gradient via href/xlink:href.
+  const selfClosingGradRe = /<(linearGradient|radialGradient)\b([^>]*)\/>/gi;
+  let sgm;
+  while ((sgm = selfClosingGradRe.exec(svgText)) !== null) {
+    const attrs = parseTagAttrs(sgm[2]);
+    const id = (attrs.id || '').trim();
+    if (!id || rawGradients.has(id)) continue;
+    const hrefRaw = (attrs.href || attrs['xlink:href'] || '').trim();
+    const parentId = hrefRaw.startsWith('#') ? hrefRaw.slice(1) : null;
+    rawGradients.set(id, { id, parentId, stops: [] });
+  }
+
+  const resolveGradientStops = (id, depth = 0) => {
+    if (!id || depth > 4) return [];
+    const entry = rawGradients.get(id);
+    if (!entry) return [];
+    if (entry.stops.length > 0) return entry.stops;
+    if (entry.parentId) return resolveGradientStops(entry.parentId, depth + 1);
+    return [];
+  };
+
+  for (const [id] of rawGradients) {
+    const stops = resolveGradientStops(id);
+    if (stops.length > 0) {
+      paintServers.set(id, {
+        kind: 'gradient',
+        id,
+        stops,
+        allOpaque: stops.every((st) => st.effectiveAlpha >= 0.95),
+        anyVisible: stops.some((st) => st.effectiveAlpha > 0),
+      });
+    }
+  }
+
+  // Support SVG2 <solidColor id="..." solid-color="..." solid-opacity="..."/>
+  const solidRe = /<solidColor\b[^>]*>/gi;
+  let solm;
+  while ((solm = solidRe.exec(svgText)) !== null) {
+    const sAttrs = parseTagAttrs(solm[0]);
+    const id = (sAttrs.id || '').trim();
+    if (!id) continue;
+    const inlineStyle = parseStyleDeclarations(sAttrs.style);
+    const colorRaw = inlineStyle['solid-color'] || sAttrs['solid-color'] || '';
+    const opRaw = inlineStyle['solid-opacity'] ?? sAttrs['solid-opacity'];
+    const parsed = extractColorFromCssShorthand(colorRaw, cssVars);
+    if (!parsed) continue;
+    const op = opRaw !== undefined ? parseFloat(opRaw) : 1;
+    const effectiveAlpha = parsed.a * (Number.isFinite(op) ? Math.min(1, Math.max(0, op)) : 1);
+    paintServers.set(id, {
+      kind: 'solidColor',
+      id,
+      stops: [{ parsed, effectiveAlpha }],
+      allOpaque: effectiveAlpha >= 0.95,
+      anyVisible: effectiveAlpha > 0,
+    });
+  }
+
+  return paintServers;
+}
+
+function resolveSvgPaint(rawPaint, opacityMul, cssVars, paintServers) {
+  const resolved = resolveCssVars(rawPaint, cssVars)
+    .replace(/\s*!important\s*$/i, '')
+    .trim();
+  if (!resolved || resolved.toLowerCase() === 'none' || resolved.toLowerCase() === 'transparent') {
+    return null;
+  }
+
+  const urlMatch = /^url\(\s*['"]?#([^'")\s]+)['"]?\s*\)(?:\s+(.+))?$/i.exec(resolved);
+  if (urlMatch) {
+    const serverId = urlMatch[1];
+    const server = paintServers.get(serverId);
+    if (server && server.stops.length > 0) {
+      const scaledStops = server.stops.map((st) => ({
+        parsed: st.parsed,
+        effectiveAlpha: st.effectiveAlpha * opacityMul,
+      }));
+      return {
+        kind: 'paint-server',
+        id: serverId,
+        stops: scaledStops,
+        allOpaque: scaledStops.every((st) => st.effectiveAlpha >= 0.95),
+        anyVisible: scaledStops.some((st) => st.effectiveAlpha > 0),
+      };
+    }
+    if (urlMatch[2]) {
+      const fallback = extractColorFromCssShorthand(urlMatch[2], cssVars);
+      if (fallback) {
+        const effectiveAlpha = fallback.a * opacityMul;
+        return {
+          kind: 'color',
+          parsed: fallback,
+          effectiveAlpha,
+          allOpaque: effectiveAlpha >= 0.95,
+          anyVisible: effectiveAlpha > 0,
+        };
+      }
+    }
+    return null;
+  }
+
+  const parsed = extractColorFromCssShorthand(resolved, cssVars);
+  if (!parsed) return null;
+  const effectiveAlpha = parsed.a * opacityMul;
+  return {
+    kind: 'color',
+    parsed,
+    effectiveAlpha,
+    allOpaque: effectiveAlpha >= 0.95,
+    anyVisible: effectiveAlpha > 0,
+  };
+}
+
 /**
  * Inspect an SVG document for `viewBox`/`width`/`height`, explicit opaque backdrop
- * vs transparent background, and foreground text/shape colors.
+ * vs transparent background, and foreground text/shape colors across inline attributes,
+ * `<style>` rules (including CSS variables and `rgba()`), and `<defs>` paint servers.
  */
 function inspectSvgCard(svgText) {
   const text = String(svgText ?? '');
@@ -2101,40 +2596,94 @@ function inspectSvgCard(svgText) {
   const refW = viewBox ? viewBox.width : width;
   const refH = viewBox ? viewBox.height : height;
 
-  // Detect explicit opaque backdrop from <svg style="background..."> or full-bleed <rect>.
+  // Parse <style> rules (inside or outside <defs>) and <defs> gradients/solidColors first.
+  const { cssVars, rules: cssRules } = parseSvgStylesheets(text);
+  const paintServers = parseSvgPaintServers(text, cssVars, cssRules);
+
+  // Strip non-rendered containers (<defs>, <clipPath>, <mask>, <pattern>, <filter>, <style>, comments)
+  // so helper geometry never falsely registers as a rendered backdrop or foreground color.
+  const renderText = text
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<(defs|clipPath|mask|pattern|filter|symbol)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+
+  // Detect explicit opaque backdrop from <svg style="background..."> / CSS svg rule or full-bleed <rect>.
   let backdropColor = null;
+  const backdropColorSet = new Set();
+  const svgCss = getMatchedStyleDecls('svg', svgAttrs, cssRules);
   const svgStyle = parseStyleDeclarations(svgAttrs.style);
-  const svgBgRaw = svgStyle['background-color'] || svgStyle.background || null;
+  const svgBgRaw =
+    svgStyle['background-color'] ||
+    svgStyle.background ||
+    svgCss['background-color'] ||
+    svgCss.background ||
+    null;
   if (svgBgRaw) {
-    const parsedBg = parseCssColor(svgBgRaw.split(/\s+/)[0]);
+    const parsedBg = extractColorFromCssShorthand(svgBgRaw, cssVars);
     if (parsedBg && parsedBg.a >= 0.95) {
       backdropColor = parsedBg.hex;
+      backdropColorSet.add(parsedBg.hex);
     }
   }
 
   const foregroundColors = new Set();
+  const addPaintToForeground = (paint, allowBackdropMatch) => {
+    if (!paint || !paint.anyVisible) return false;
+    let added = false;
+    if (paint.kind === 'paint-server') {
+      for (const st of paint.stops) {
+        if (st.effectiveAlpha <= 0) continue;
+        const tok = formatColorToken(st.parsed, st.effectiveAlpha);
+        if (allowBackdropMatch || !backdropColorSet.has(tok)) {
+          foregroundColors.add(tok);
+          added = true;
+        }
+      }
+    } else {
+      const tok = formatColorToken(paint.parsed, paint.effectiveAlpha);
+      if (allowBackdropMatch || !backdropColorSet.has(tok)) {
+        foregroundColors.add(tok);
+        added = true;
+      }
+    }
+    return added;
+  };
+
   const rectRe = /<rect\b[^>]*>/gi;
   let rectMatch;
-  while ((rectMatch = rectRe.exec(text)) !== null) {
+  while ((rectMatch = rectRe.exec(renderText)) !== null) {
     const attrs = parseTagAttrs(rectMatch[0]);
+    const css = getMatchedStyleDecls('rect', attrs, cssRules);
     const style = parseStyleDeclarations(attrs.style);
-    const fillRaw = attrs.fill || style.fill || '';
-    const opacityRaw = attrs['fill-opacity'] ?? style['fill-opacity'] ?? attrs.opacity ?? style.opacity;
-    const opacity = opacityRaw !== undefined ? parseFloat(opacityRaw) : 1;
-    const parsedFill = parseCssColor(fillRaw);
+    const fillRaw = style.fill || css.fill || attrs.fill || '';
+    const fillOpacityRaw = style['fill-opacity'] ?? css['fill-opacity'] ?? attrs['fill-opacity'];
+    const elemOpacityRaw = style.opacity ?? css.opacity ?? attrs.opacity;
+    const fillOp = fillOpacityRaw !== undefined ? parseFloat(fillOpacityRaw) : 1;
+    const elemOp = elemOpacityRaw !== undefined ? parseFloat(elemOpacityRaw) : 1;
+    const opacityMul =
+      (Number.isFinite(fillOp) ? Math.min(1, Math.max(0, fillOp)) : 1) *
+      (Number.isFinite(elemOp) ? Math.min(1, Math.max(0, elemOp)) : 1);
 
-    const wAttr = (attrs.width || '').trim();
-    const hAttr = (attrs.height || '').trim();
+    const paint = resolveSvgPaint(fillRaw, opacityMul, cssVars, paintServers);
+
+    const wAttr = (attrs.width || style.width || css.width || '').trim();
+    const hAttr = (attrs.height || style.height || css.height || '').trim();
     const rw = wAttr === '100%' ? refW : parseSvgNumericAttr(wAttr);
     const rh = hAttr === '100%' ? refH : parseSvgNumericAttr(hAttr);
     const isFullBleed = rw !== null && rh !== null && rw >= refW * 0.9 && rh >= refH * 0.9;
 
-    if (isFullBleed && !backdropColor && parsedFill && parsedFill.a >= 0.95 && (!Number.isFinite(opacity) || opacity >= 0.95)) {
-      backdropColor = parsedFill.hex;
-    } else if (parsedFill && parsedFill.a > 0 && (!Number.isFinite(opacity) || opacity > 0)) {
-      if (!backdropColor || parsedFill.hex !== backdropColor) {
-        foregroundColors.add(parsedFill.hex);
+    if (isFullBleed && !backdropColor && paint && paint.allOpaque) {
+      if (paint.kind === 'paint-server') {
+        backdropColor = paint.stops[0].parsed.hex;
+        for (const st of paint.stops) {
+          backdropColorSet.add(st.parsed.hex);
+        }
+      } else {
+        backdropColor = paint.parsed.hex;
+        backdropColorSet.add(paint.parsed.hex);
       }
+    } else if (paint && paint.anyVisible) {
+      addPaintToForeground(paint, false);
     }
   }
 
@@ -2144,38 +2693,45 @@ function inspectSvgCard(svgText) {
   let hasTextElement = false;
   let textHadExplicitFill = false;
 
-  while ((fgMatch = fgTagRe.exec(text)) !== null) {
+  while ((fgMatch = fgTagRe.exec(renderText)) !== null) {
     const tagName = fgMatch[1].toLowerCase();
-    if (tagName === 'text' || tagName === 'tspan') hasTextElement = true;
+    const isTextTag = tagName === 'text' || tagName === 'tspan';
+    if (isTextTag) hasTextElement = true;
     const attrs = parseTagAttrs(fgMatch[0]);
+    const css = getMatchedStyleDecls(tagName, attrs, cssRules);
     const style = parseStyleDeclarations(attrs.style);
-    const candidates = [attrs.fill, style.fill, attrs.stroke, style.stroke, style.color].filter(Boolean);
-    for (const c of candidates) {
-      const parsed = parseCssColor(c);
-      if (parsed && parsed.a > 0) {
-        if (tagName === 'text' || tagName === 'tspan') {
-          textHadExplicitFill = true;
-          foregroundColors.add(parsed.hex);
-        } else if (!backdropColor || parsed.hex !== backdropColor) {
-          foregroundColors.add(parsed.hex);
-        }
-      }
-    }
-  }
 
-  // Also parse fill/color properties inside <style>...</style> blocks.
-  const styleBlockRe = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
-  let sbMatch;
-  while ((sbMatch = styleBlockRe.exec(text)) !== null) {
-    const css = sbMatch[1];
-    const propRe = /\b(?:fill|color|stroke)\s*:\s*([^;}\n]+)/gi;
-    let pm;
-    while ((pm = propRe.exec(css)) !== null) {
-      const parsed = parseCssColor(pm[1].trim());
-      if (parsed && parsed.a > 0) {
-        if (hasTextElement) textHadExplicitFill = true;
-        if (!backdropColor || parsed.hex !== backdropColor) {
-          foregroundColors.add(parsed.hex);
+    const elemOpRaw = style.opacity ?? css.opacity ?? attrs.opacity;
+    const fillOpRaw = style['fill-opacity'] ?? css['fill-opacity'] ?? attrs['fill-opacity'];
+    const strokeOpRaw = style['stroke-opacity'] ?? css['stroke-opacity'] ?? attrs['stroke-opacity'];
+    const elemOp = elemOpRaw !== undefined && Number.isFinite(parseFloat(elemOpRaw))
+      ? Math.min(1, Math.max(0, parseFloat(elemOpRaw)))
+      : 1;
+    const fillOp = fillOpRaw !== undefined && Number.isFinite(parseFloat(fillOpRaw))
+      ? Math.min(1, Math.max(0, parseFloat(fillOpRaw)))
+      : 1;
+    const strokeOp = strokeOpRaw !== undefined && Number.isFinite(parseFloat(strokeOpRaw))
+      ? Math.min(1, Math.max(0, parseFloat(strokeOpRaw)))
+      : 1;
+
+    const fillVal = style.fill || css.fill || attrs.fill || null;
+    const colorVal = style.color || css.color || attrs.color || null;
+    const strokeVal = style.stroke || css.stroke || attrs.stroke || null;
+
+    const candidatePairs = [
+      [fillVal, fillOp * elemOp],
+      [colorVal, elemOp],
+      [strokeVal, strokeOp * elemOp],
+    ];
+    for (const [rawVal, opMul] of candidatePairs) {
+      if (!rawVal) continue;
+      const paint = resolveSvgPaint(rawVal, opMul, cssVars, paintServers);
+      if (paint && paint.anyVisible) {
+        if (isTextTag) {
+          textHadExplicitFill = true;
+          addPaintToForeground(paint, true);
+        } else {
+          addPaintToForeground(paint, false);
         }
       }
     }
@@ -2197,6 +2753,7 @@ function inspectSvgCard(svgText) {
     hasExplicitBackdrop,
     hasTransparentBackground: !hasExplicitBackdrop,
     backdropColor,
+    backdropColors: Array.from(backdropColorSet),
     foregroundColors: Array.from(foregroundColors),
   };
 }
@@ -2590,21 +3147,26 @@ function lintCard(arg1, arg2) {
         : foreground
           ? [foreground]
           : [];
-    const effectiveBackdrop =
-      asset.backdropColor ||
-      (background && parseCssColor(background) && parseCssColor(background).a >= 0.95
-        ? parseCssColor(background).hex
-        : null);
+    const effectiveBackdrops =
+      Array.isArray(asset.backdropColors) && asset.backdropColors.length > 0
+        ? asset.backdropColors
+        : asset.backdropColor
+          ? [asset.backdropColor]
+          : background && parseCssColor(background) && parseCssColor(background).a >= 0.95
+            ? [parseCssColor(background).hex]
+            : [];
 
-    if (effectiveBackdrop) {
-      for (const fgHex of fgList) {
-        evalContrastPair(fgHex, effectiveBackdrop, 'card-backdrop');
+    if (effectiveBackdrops.length > 0) {
+      for (const bgHex of effectiveBackdrops) {
+        for (const fgToken of fgList) {
+          evalContrastPair(fgToken, bgHex, 'card-backdrop');
+        }
       }
     } else {
       // Transparent SVG: every foreground color must survive BOTH Daylight Studio and Native Dark Feed.
-      for (const fgHex of fgList) {
-        evalContrastPair(fgHex, daylightBg, 'daylight-studio');
-        evalContrastPair(fgHex, darkFeedBg, 'native-dark-feed');
+      for (const fgToken of fgList) {
+        evalContrastPair(fgToken, daylightBg, 'daylight-studio');
+        evalContrastPair(fgToken, darkFeedBg, 'native-dark-feed');
       }
     }
   }
