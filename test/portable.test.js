@@ -260,7 +260,7 @@ describe('Full Repository Layout & Vendored Visual Brand Assets', () => {
     assert.match(ciYaml, /permissions:\s*\r?\n\s+contents:\s*read\b/, '.github/workflows/ci.yml must declare contents: read');
   });
 
-  it('verifies all 36 vendored light/dark & Victoria/Victor brand assets have valid SVG, PNG, or ICO headers', () => {
+  it('verifies all 46 vendored light/dark & Victoria/Victor brand assets have valid SVG, PNG, or ICO headers', () => {
     const expectedAssets = [
       'assets/logo.svg',
       'assets/logo-dark.svg',
@@ -283,12 +283,22 @@ describe('Full Repository Layout & Vendored Visual Brand Assets', () => {
       'assets/badge-victor.png',
       'assets/badge-victor-dark.png',
       'assets/seal.svg',
+      'assets/seal-light.svg',
       'assets/seal-dark.svg',
       'assets/seal.png',
+      'assets/seal-light.png',
       'assets/seal-dark.png',
+      'assets/seal-victoria.svg',
+      'assets/seal-victoria-light.svg',
+      'assets/seal-victoria-dark.svg',
+      'assets/seal-victoria.png',
+      'assets/seal-victoria-light.png',
+      'assets/seal-victoria-dark.png',
       'assets/seal-victor.svg',
+      'assets/seal-victor-light.svg',
       'assets/seal-victor-dark.svg',
       'assets/seal-victor.png',
+      'assets/seal-victor-light.png',
       'assets/seal-victor-dark.png',
       'assets/icons/favicon-16x16.png',
       'assets/icons/favicon-32x32.png',
@@ -300,7 +310,7 @@ describe('Full Repository Layout & Vendored Visual Brand Assets', () => {
       'favicon.ico',
     ];
 
-    assert.equal(expectedAssets.length, 36);
+    assert.equal(expectedAssets.length, 46);
     const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
     const ICO_HEADER = Buffer.from([0x00, 0x00, 0x01, 0x00]);
 

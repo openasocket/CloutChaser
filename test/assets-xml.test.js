@@ -222,33 +222,47 @@ function assertStrictSvgXml(xml, label = 'SVG') {
 }
 
 describe('Vendored SVG XML Well-Formedness & Asset Generator Security', () => {
-  it('validates all vendored assets/*.svg (>= 14) for strict XML well-formedness, font fallbacks, and Python ElementTree parity', async () => {
+  it('validates all vendored assets/*.svg (>= 19) for strict XML well-formedness, font fallbacks, 512x512 seal PNG/SVG parity, and Python ElementTree parity', async () => {
     const svgFiles = fs
       .readdirSync(ASSETS_DIR)
       .filter((name) => name.endsWith('.svg'))
       .sort()
       .map((name) => path.join(ASSETS_DIR, name));
 
-    assert.ok(svgFiles.length >= 14, `Expected >= 14 SVG assets in assets/, found ${svgFiles.length}`);
+    assert.ok(svgFiles.length >= 19, `Expected >= 19 SVG assets in assets/, found ${svgFiles.length}`);
 
     const mod = await import(BUILD_ASSETS_URL);
 
     for (const svgPath of svgFiles) {
       const rel = path.relative(ROOT, svgPath);
+      const base = path.basename(svgPath);
       const content = fs.readFileSync(svgPath, 'utf8');
       assertStrictSvgXml(content, rel);
-      assert.ok(
-        content.includes(mod.UI_FONT_STACK),
-        `${rel}: expected centralized UI_FONT_STACK with Windows/Linux fallbacks`
-      );
-      assert.ok(
-        content.includes("'Segoe UI'") && content.includes('Roboto') && content.includes("'Liberation Sans'") && content.includes("'DejaVu Sans'"),
-        `${rel}: expected cross-platform sans-serif font fallbacks`
-      );
       assert.ok(
         content.includes('data:image/png;base64,'),
         `${rel}: expected embedded refreshed portrait PNG data URI`
       );
+      if (base.startsWith('seal')) {
+        assert.ok(
+          content.includes('viewBox="0 0 512 512"') && content.includes('width="512"') && content.includes('height="512"'),
+          `${rel}: canonical verification seal SVG must declare 512x512 viewBox and dimensions`
+        );
+        const pairedPngPath = svgPath.replace(/\.svg$/, '.png');
+        const pairedPngB64 = fs.readFileSync(pairedPngPath).toString('base64');
+        assert.ok(
+          content.includes(`href="data:image/png;base64,${pairedPngB64}"`),
+          `${rel}: seal SVG must embed exact lossless PNG parity payload matching ${path.basename(pairedPngPath)}`
+        );
+      } else {
+        assert.ok(
+          content.includes(mod.UI_FONT_STACK),
+          `${rel}: expected centralized UI_FONT_STACK with Windows/Linux fallbacks`
+        );
+        assert.ok(
+          content.includes("'Segoe UI'") && content.includes('Roboto') && content.includes("'Liberation Sans'") && content.includes("'DejaVu Sans'"),
+          `${rel}: expected cross-platform sans-serif font fallbacks`
+        );
+      }
     }
 
     // Verify derived portrait-driven PNG assets decode cleanly via pure-Node decodePng
@@ -259,17 +273,48 @@ describe('Vendored SVG XML Well-Formedness & Asset Generator Security', () => {
       ['assets/badge-dark.png', 780, 48],
       ['assets/badge-victor.png', 780, 48],
       ['assets/badge-victor-dark.png', 780, 48],
-      ['assets/seal.png', 320, 320],
-      ['assets/seal-dark.png', 320, 320],
-      ['assets/seal-victor.png', 320, 320],
-      ['assets/seal-victor-dark.png', 320, 320],
+      ['assets/seal.png', 512, 512],
+      ['assets/seal-light.png', 512, 512],
+      ['assets/seal-dark.png', 512, 512],
+      ['assets/seal-victoria.png', 512, 512],
+      ['assets/seal-victoria-light.png', 512, 512],
+      ['assets/seal-victoria-dark.png', 512, 512],
+      ['assets/seal-victor.png', 512, 512],
+      ['assets/seal-victor-light.png', 512, 512],
+      ['assets/seal-victor-dark.png', 512, 512],
     ];
     for (const [rel, expW, expH] of expectedPngDims) {
       const decoded = mod.decodePng(fs.readFileSync(path.join(ROOT, rel)));
       assert.equal(decoded.width, expW, `${rel}: unexpected width`);
       assert.equal(decoded.height, expH, `${rel}: unexpected height`);
       assert.equal(decoded.rgba.length, expW * expH * 4, `${rel}: unexpected RGBA buffer length`);
+      if (path.basename(rel).startsWith('seal')) {
+        // Outer corners outside serrated teeth must be fully transparent rgba(0,0,0,0)
+        for (const [cx, cy] of [[0, 0], [511, 0], [0, 511], [511, 511]]) {
+          const off = (cy * 512 + cx) * 4;
+          assert.equal(decoded.rgba[off + 3], 0, `${rel}: corner (${cx},${cy}) must be transparent`);
+        }
+      }
     }
+
+    // Light-identity polarity contract & dual-variant alias parity
+    const sealDefault = fs.readFileSync(path.join(ROOT, 'assets/seal.png'));
+    const sealLight = fs.readFileSync(path.join(ROOT, 'assets/seal-light.png'));
+    const sealDark = fs.readFileSync(path.join(ROOT, 'assets/seal-dark.png'));
+    assert.equal(sealDefault.compare(sealLight), 0, 'Light-identity default assets/seal.png must match assets/seal-light.png');
+    assert.equal(sealDefault.compare(fs.readFileSync(path.join(ROOT, 'assets/seal-victoria.png'))), 0);
+    assert.equal(sealDefault.compare(fs.readFileSync(path.join(ROOT, 'assets/seal-victoria-light.png'))), 0);
+    assert.equal(sealDark.compare(fs.readFileSync(path.join(ROOT, 'assets/seal-victoria-dark.png'))), 0);
+    assert.equal(
+      fs.readFileSync(path.join(ROOT, 'assets/seal-victor.png')).compare(fs.readFileSync(path.join(ROOT, 'assets/seal-victor-light.png'))),
+      0
+    );
+    // Light medallion surface at (256, 118) must be bright; dark medallion surface must be dark
+    const decLight = mod.decodePng(sealLight);
+    const decDark = mod.decodePng(sealDark);
+    const surfIdx = (118 * 512 + 256) * 4;
+    assert.ok(decLight.rgba[surfIdx] > 220 && decLight.rgba[surfIdx + 3] === 255, 'Light seal medallion surface must be light parchment');
+    assert.ok(decDark.rgba[surfIdx] < 40 && decDark.rgba[surfIdx + 3] === 255, 'Dark seal medallion surface must be dark midnight');
 
     // Independent strict XML parser cross-check via python3 xml.etree.ElementTree when available
     const pyCheck = spawnSync('python3', ['--version'], { encoding: 'utf8', shell: false });
@@ -314,7 +359,7 @@ describe('Vendored SVG XML Well-Formedness & Asset Generator Security', () => {
       ['buildLogoSvg', mod.buildLogoSvg(hostilePalette, 'M0 0 Z', 'M0 0 Z', 'M0 0 Z', hostile)],
       ['buildPortraitSvg', mod.buildPortraitSvg(hostilePalette)],
       ['buildBadgeSvg', mod.buildBadgeSvg(hostilePalette, hostile)],
-      ['buildSealSvg', mod.buildSealSvg(hostilePalette, 'M0 0 Z', 'M0 0 Z', 'M0 0 Z', hostile)],
+      ['buildSealSvg', mod.buildSealSvg(hostilePalette, hostile)],
     ];
 
     for (const [name, svg] of generatedSvgs) {

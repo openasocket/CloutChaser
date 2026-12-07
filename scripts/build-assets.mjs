@@ -65,6 +65,13 @@ export const PALETTES = {
     garment: '#E11D48',
     lapel: '#8B5CF6',
     glowAlpha: 0.30,
+    sealGround: '#FAF8F5',
+    sealSurface: '#F3ECE6',
+    sealInk: '#141118',
+    sealAccent: '#E11D48',
+    sealAccent2: '#8B5CF6',
+    sealRibbonFill: '#BE123C', // Deep Editorial Rose (WCAG AA 6.29:1 w/ #FFFFFF)
+    sealRimOutline: [20, 17, 24, 64],
   },
   victoriaDark: {
     id: 'victoria-dark',
@@ -91,6 +98,13 @@ export const PALETTES = {
     garment: '#E11D48',
     lapel: '#A78BFA',
     glowAlpha: 0.46,
+    sealGround: '#0B0E1A',
+    sealSurface: '#14192E',
+    sealInk: '#FAF8F5',
+    sealAccent: '#E11D48',
+    sealAccent2: '#A78BFA',
+    sealRibbonFill: '#BE123C', // Deep Editorial Rose (WCAG AA 6.29:1 w/ #FFFFFF)
+    sealRimOutline: [250, 248, 245, 55],
   },
   victorLight: {
     id: 'victor-light',
@@ -117,6 +131,13 @@ export const PALETTES = {
     garment: '#231D3A',
     lapel: '#8B5CF6',
     glowAlpha: 0.28,
+    sealGround: '#FAF8F5',
+    sealSurface: '#EEEBF8',
+    sealInk: '#12121D',
+    sealAccent: '#8B5CF6',
+    sealAccent2: '#E11D48',
+    sealRibbonFill: '#6D28D9', // Deep Broadcast Violet (WCAG AAA 7.10:1 w/ #FFFFFF)
+    sealRimOutline: [18, 18, 29, 64],
   },
   victorDark: {
     id: 'victor-dark',
@@ -143,6 +164,13 @@ export const PALETTES = {
     garment: '#1F1A36',
     lapel: '#E11D48',
     glowAlpha: 0.46,
+    sealGround: '#0B0E1A',
+    sealSurface: '#161B33',
+    sealInk: '#FAF8F5',
+    sealAccent: '#8B5CF6',
+    sealAccent2: '#FB7185',
+    sealRibbonFill: '#6D28D9', // Deep Broadcast Violet (WCAG AAA 7.10:1 w/ #FFFFFF)
+    sealRimOutline: [250, 248, 245, 55],
   },
 };
 
@@ -376,6 +404,138 @@ function resizeRgba(src, srcW, srcH, dstW, dstH) {
   return dst;
 }
 
+function lanczosKernel(x, a = 3) {
+  const ax = Math.abs(x);
+  if (ax < 1e-8) return 1;
+  if (ax >= a) return 0;
+  const pix = Math.PI * ax;
+  return (Math.sin(pix) / pix) * (Math.sin(pix / a) / (pix / a));
+}
+
+/**
+ * Separable 2-pass Lanczos-3 premultiplied-alpha downsampler (1024x1024 -> 512x512).
+ * Preserves sharp serrated edges, vector strokes, and exact RGBA (0,0,0,0) transparency.
+ */
+function downsampleLanczos3Rgba(src, srcW, srcH, dstW, dstH) {
+  if (srcW === dstW && srcH === dstH) {
+    return new Uint8Array(src);
+  }
+  const a = 3;
+  const scaleX = srcW / dstW;
+  const scaleY = srcH / dstH;
+  const supportX = a * Math.max(1, scaleX);
+  const supportY = a * Math.max(1, scaleY);
+
+  // Horizontal pass into Float32 premultiplied buffer (dstW x srcH x 4)
+  const tmp = new Float32Array(dstW * srcH * 4);
+  const xTaps = new Array(dstW);
+  for (let dx = 0; dx < dstW; dx++) {
+    const center = (dx + 0.5) * scaleX - 0.5;
+    const left = Math.max(0, Math.floor(center - supportX));
+    const right = Math.min(srcW - 1, Math.ceil(center + supportX));
+    const invScale = 1 / Math.max(1, scaleX);
+    const idxs = [];
+    const wts = [];
+    let wSum = 0;
+    for (let sx = left; sx <= right; sx++) {
+      const w = lanczosKernel((sx - center) * invScale, a);
+      if (w !== 0) {
+        idxs.push(sx);
+        wts.push(w);
+        wSum += w;
+      }
+    }
+    const norm = wSum > 0 ? 1 / wSum : 0;
+    for (let k = 0; k < wts.length; k++) wts[k] *= norm;
+    xTaps[dx] = { idxs, wts };
+  }
+
+  for (let sy = 0; sy < srcH; sy++) {
+    const srcRow = sy * srcW;
+    const dstRow = sy * dstW;
+    for (let dx = 0; dx < dstW; dx++) {
+      const { idxs, wts } = xTaps[dx];
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let al = 0;
+      for (let k = 0; k < idxs.length; k++) {
+        const off = (srcRow + idxs[k]) * 4;
+        const sa = src[off + 3] / 255;
+        if (sa === 0) continue;
+        const w = wts[k];
+        const sw = sa * w;
+        r += src[off] * sw;
+        g += src[off + 1] * sw;
+        b += src[off + 2] * sw;
+        al += sw;
+      }
+      const out = (dstRow + dx) * 4;
+      tmp[out] = r;
+      tmp[out + 1] = g;
+      tmp[out + 2] = b;
+      tmp[out + 3] = al;
+    }
+  }
+
+  // Vertical pass into Uint8Array RGBA (dstW x dstH x 4)
+  const dst = new Uint8Array(dstW * dstH * 4);
+  const yTaps = new Array(dstH);
+  for (let dy = 0; dy < dstH; dy++) {
+    const center = (dy + 0.5) * scaleY - 0.5;
+    const top = Math.max(0, Math.floor(center - supportY));
+    const bottom = Math.min(srcH - 1, Math.ceil(center + supportY));
+    const invScale = 1 / Math.max(1, scaleY);
+    const idxs = [];
+    const wts = [];
+    let wSum = 0;
+    for (let sy = top; sy <= bottom; sy++) {
+      const w = lanczosKernel((sy - center) * invScale, a);
+      if (w !== 0) {
+        idxs.push(sy);
+        wts.push(w);
+        wSum += w;
+      }
+    }
+    const norm = wSum > 0 ? 1 / wSum : 0;
+    for (let k = 0; k < wts.length; k++) wts[k] *= norm;
+    yTaps[dy] = { idxs, wts };
+  }
+
+  for (let dy = 0; dy < dstH; dy++) {
+    const { idxs, wts } = yTaps[dy];
+    const dstRow = dy * dstW;
+    for (let dx = 0; dx < dstW; dx++) {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let al = 0;
+      for (let k = 0; k < idxs.length; k++) {
+        const off = (idxs[k] * dstW + dx) * 4;
+        const w = wts[k];
+        r += tmp[off] * w;
+        g += tmp[off + 1] * w;
+        b += tmp[off + 2] * w;
+        al += tmp[off + 3] * w;
+      }
+      const out = (dstRow + dx) * 4;
+      const clampedA = clamp01(al);
+      if (clampedA <= 1e-5) {
+        dst[out] = 0;
+        dst[out + 1] = 0;
+        dst[out + 2] = 0;
+        dst[out + 3] = 0;
+      } else {
+        dst[out] = clampByte(r / al);
+        dst[out + 1] = clampByte(g / al);
+        dst[out + 2] = clampByte(b / al);
+        dst[out + 3] = clampByte(clampedA * 255);
+      }
+    }
+  }
+  return dst;
+}
+
 function compositeRgba(dst, dstW, dstH, src, srcW, srcH, ox, oy, clipFn = null) {
   const xStart = Math.max(0, Math.floor(ox));
   const yStart = Math.max(0, Math.floor(oy));
@@ -593,6 +753,38 @@ function sdSegment(px, py, ax, ay, bx, by) {
   return Math.hypot(pax - bax * h, pay - bay * h);
 }
 
+/**
+ * Exact folded-polar signed distance function for an N-tooth star / serrated rosette
+ * starting with an outer tip at 12 o'clock (-PI/2), alternating rOuter and rInner.
+ */
+function makePolarStarSdf(cx, cy, rOuter, rInner, points) {
+  const period = (Math.PI * 2) / points;
+  const half = period * 0.5;
+  const ax = rOuter;
+  const ay = 0;
+  const bx = rInner * Math.cos(half);
+  const by = rInner * Math.sin(half);
+  const ex = bx - ax;
+  const ey = by - ay;
+  const twoPi = Math.PI * 2;
+  return (px, py) => {
+    const dx = px - cx;
+    const dy = py - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist < rInner - 2.5) return -2.5;
+    if (dist > rOuter + 2.5) return 2.5;
+    let ang = Math.atan2(dy, dx) + Math.PI * 0.5;
+    ang = ((ang % twoPi) + twoPi) % twoPi;
+    const mod = ang % period;
+    const phi = mod > half ? period - mod : mod;
+    const lx = dist * Math.cos(phi);
+    const ly = dist * Math.sin(phi);
+    const d = sdSegment(lx, ly, ax, ay, bx, by);
+    const cross = (lx - ax) * ey - (ly - ay) * ex;
+    return cross < 0 ? -d : d;
+  };
+}
+
 function paintShape(buf, width, height, bounds, color, sdfFn) {
   const minX = Math.max(0, Math.floor(bounds.minX));
   const maxX = Math.min(width - 1, Math.ceil(bounds.maxX));
@@ -659,6 +851,90 @@ function measureVectorText(text, charH, tracking = 0.22) {
     if (i < str.length - 1) total += tracking * charH;
   }
   return total;
+}
+
+const MONO_CELL_W = 0.60;
+const MONO_GAP = 0.14;
+const MONO_SERIF_I = {
+  w: 0.48,
+  s: [
+    [[0.08, 0.0], [0.40, 0.0]],
+    [[0.24, 0.0], [0.24, 1.0]],
+    [[0.08, 1.0], [0.40, 1.0]],
+  ],
+};
+
+function measureMonoVectorText(text, charH) {
+  const str = String(text || '').toUpperCase();
+  if (!str.length) return 0;
+  return str.length * MONO_CELL_W * charH + (str.length - 1) * MONO_GAP * charH;
+}
+
+function drawMonoVectorText(buf, width, height, text, startX, topY, charH, color, options = {}) {
+  const str = String(text || '').toUpperCase();
+  const strokeR = options.strokeR ?? Math.max(1.0, charH * 0.088);
+  const cellPx = MONO_CELL_W * charH;
+  const stepPx = (MONO_CELL_W + MONO_GAP) * charH;
+
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    const cellX = startX + i * stepPx;
+    const glyph = ch === 'I' ? MONO_SERIF_I : VECTOR_GLYPHS[ch] || VECTOR_GLYPHS[' '];
+    const glyphW = glyph.w * charH;
+    const gx = cellX + (cellPx - glyphW) * 0.5;
+    const scaleX = glyphW > cellPx ? cellPx / glyphW : 1;
+    const offsetX = glyphW > cellPx ? cellX : gx;
+
+    if (glyph.dot) {
+      const dcx = cellX + cellPx * 0.5;
+      const dcy = topY + glyph.dot[1] * charH;
+      const dr = Math.max(strokeR * 1.15, glyph.dot[2] * charH);
+      paintShape(
+        buf,
+        width,
+        height,
+        { minX: dcx - dr - 2, maxX: dcx + dr + 2, minY: dcy - dr - 2, maxY: dcy + dr + 2 },
+        color,
+        (px, py) => Math.hypot(px - dcx, py - dcy) - dr
+      );
+    } else if (glyph.s && glyph.s.length > 0) {
+      const segs = [];
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const poly of glyph.s) {
+        for (let k = 0; k < poly.length - 1; k++) {
+          const ax = offsetX + poly[k][0] * charH * scaleX;
+          const ay = topY + poly[k][1] * charH;
+          const bx = offsetX + poly[k + 1][0] * charH * scaleX;
+          const by = topY + poly[k + 1][1] * charH;
+          segs.push([ax, ay, bx, by]);
+          minX = Math.min(minX, ax, bx);
+          maxX = Math.max(maxX, ax, bx);
+          minY = Math.min(minY, ay, by);
+          maxY = Math.max(maxY, ay, by);
+        }
+      }
+      const pad = strokeR + 2;
+      paintShape(
+        buf,
+        width,
+        height,
+        { minX: minX - pad, maxX: maxX + pad, minY: minY - pad, maxY: maxY + pad },
+        color,
+        (px, py) => {
+          let best = Infinity;
+          for (let k = 0; k < segs.length; k++) {
+            const [ax, ay, bx, by] = segs[k];
+            const d = sdSegment(px, py, ax, ay, bx, by);
+            if (d < best) best = d;
+          }
+          return best - strokeR;
+        }
+      );
+    }
+  }
 }
 
 function drawVectorText(buf, width, height, text, startX, topY, charH, color, options = {}) {
@@ -973,97 +1249,239 @@ function renderBadgeRgba(width, height, palette, headshotImg, capLabel) {
 }
 
 /**
- * Renders a 320x320 Verification Seal medallion featuring the refreshed Dec 7
- * Viral Victoria / Viral Victor portrait inside the circular verified aperture.
+ * Renders the canonical 512x512 Serrated Tax-Stamp Verification Medallion
+ * (2x supersampled 1024x1024 -> Lanczos-3 downsample to 512x512) with transparent
+ * outer background, 36 serrated teeth, 6 non-clipped perimeter stars, monochrome
+ * comic-ink die-cut sticker portrait alpha-composited over themed surface, top
+ * identity pill, and bottom verification ribbon pill with geometric checkmark + star.
  */
-function renderSealRgba(size, palette, portraitImg, personaTagOverride) {
-  const buf = new Uint8Array(size * size * 4);
-  const full = { minX: 0, maxX: size - 1, minY: 0, maxY: size - 1 };
-  const cx = size * 0.5;
-  const cy = size * 0.5;
+function renderSealRgba(palette, stickerImg, topLabelOverride, bottomLabelOverride = '3-GATE VERIFIED') {
+  const S = 2; // 2x supersampling -> 1024x1024 -> Lanczos-3 downsample to 512x512
+  const W = 512 * S;
+  const H = 512 * S;
+  const cx = 256 * S;
+  const cy = 256 * S;
+  const buf = new Uint8Array(W * H * 4); // rgba(0,0,0,0) transparent outer canvas
+  const full = { minX: 0, maxX: W - 1, minY: 0, maxY: H - 1 };
 
-  const cBg0 = hexToRgba(palette.bg0);
-  const cSurface = hexToRgba(palette.surface);
-  const cPrimary = hexToRgba(palette.primary);
-  const cSecondary = hexToRgba(palette.secondary);
-  const cBorder = hexToRgba(palette.border);
-  const cInkMuted = hexToRgba(palette.inkMuted);
-  const cStar = hexToRgba(palette.star);
-  const cCapBg = hexToRgba(palette.capBg);
-  const cCapFg = hexToRgba(palette.capFg);
+  const cGround = hexToRgba(palette.sealGround);
+  const cSurface = hexToRgba(palette.sealSurface);
+  const cInk = hexToRgba(palette.sealInk);
+  const cAccent = hexToRgba(palette.sealAccent);
+  const cAccent2 = hexToRgba(palette.sealAccent2);
+  const cRibbonFill = hexToRgba(palette.sealRibbonFill);
+  const cRimOutline = palette.sealRimOutline;
+  const cWhite = [255, 255, 255, 255];
 
-  // Outer ring & inner studio field
-  paintShape(buf, size, size, full, cBg0, (px, py) => Math.hypot(px - cx, py - cy) - size * 0.478);
-  paintShape(buf, size, size, full, cSurface, (px, py) => Math.hypot(px - cx, py - cy) - size * 0.415);
-  paintShape(buf, size, size, full, cPrimary, (px, py) => Math.abs(Math.hypot(px - cx, py - cy) - size * 0.470) - size * 0.012);
-  paintShape(buf, size, size, full, cBorder, (px, py) => Math.abs(Math.hypot(px - cx, py - cy) - size * 0.422) - size * 0.006);
-
-  // 24 alternating perimeter verification dots (Rose-Crimson / Broadcast Violet)
-  for (let i = 0; i < 24; i++) {
-    const ang = (i * Math.PI * 2) / 24;
-    const dx = cx + Math.cos(ang) * size * 0.446;
-    const dy = cy + Math.sin(ang) * size * 0.446;
-    const col = i % 2 === 0 ? cPrimary : cSecondary;
-    paintShape(buf, size, size, full, col, (px, py) => Math.hypot(px - dx, py - dy) - size * 0.0085);
-  }
-
-  // Top header: ✦ CREW VERIFIED ✦
-  const topText = '✦ CREW VERIFIED ✦';
-  const topH = size * 0.032;
-  const topW = measureVectorText(topText, topH, 0.24);
-  drawVectorText(buf, size, size, topText, cx - topW / 2, size * 0.145, topH, cInkMuted, {
-    tracking: 0.24,
-    strokeR: 0.85,
-    starColor: cStar,
-  });
-
-  // Circular portrait aperture in center
-  const portCy = size * 0.468;
-  const portR = size * 0.248;
-  paintShape(buf, size, size, full, hexToRgba(palette.bg1, 255), (px, py) => Math.hypot(px - cx, py - portCy) - portR);
-
-  const drawSize = Math.round(portR * 2.02);
-  const resized = resizeRgba(portraitImg.rgba, portraitImg.width, portraitImg.height, drawSize, drawSize);
-  compositeRgba(
+  // 1. Outer 36-tooth serrated tax-stamp rosette (rOuter=238, rInner=222, toothDepth=16)
+  const rosetteSdf = makePolarStarSdf(cx, cy, 238 * S, 222 * S, 36);
+  paintShape(
     buf,
-    size,
-    size,
-    resized,
-    drawSize,
-    drawSize,
-    Math.round(cx - drawSize / 2),
-    Math.round(portCy - drawSize / 2),
-    (px, py) => clamp01(0.5 - (Math.hypot(px - cx, py - portCy) - (portR - 1)))
+    W,
+    H,
+    { minX: cx - 242 * S, maxX: cx + 242 * S, minY: cy - 242 * S, maxY: cy + 242 * S },
+    cAccent,
+    rosetteSdf
   );
 
-  // Portrait aperture accent rings
-  paintShape(buf, size, size, full, cPrimary, (px, py) => Math.abs(Math.hypot(px - cx, py - portCy) - portR) - size * 0.007);
-  paintShape(buf, size, size, full, hexToRgba(palette.secondary, 160), (px, py) => Math.abs(Math.hypot(px - cx, py - portCy) - (portR + size * 0.016)) - size * 0.0035);
+  // 2. Verification ring band: filled r=210 in ground, outer ring r=203 (w=5) in accent2,
+  //    inner hairline ring r=182 (w=2.5) in accent
+  const rBand = 210 * S;
+  paintShape(
+    buf,
+    W,
+    H,
+    { minX: cx - rBand - 3, maxX: cx + rBand + 3, minY: cy - rBand - 3, maxY: cy + rBand + 3 },
+    cGround,
+    (px, py) => Math.hypot(px - cx, py - cy) - rBand
+  );
+  const rRing1 = 203 * S;
+  paintShape(
+    buf,
+    W,
+    H,
+    { minX: cx - rRing1 - 8, maxX: cx + rRing1 + 8, minY: cy - rRing1 - 8, maxY: cy + rRing1 + 8 },
+    cAccent2,
+    (px, py) => Math.abs(Math.hypot(px - cx, py - cy) - rRing1) - 2.5 * S
+  );
+  const rRing2 = 182 * S;
+  paintShape(
+    buf,
+    W,
+    H,
+    { minX: cx - rRing2 - 6, maxX: cx + rRing2 + 6, minY: cy - rRing2 - 6, maxY: cy + rRing2 + 6 },
+    cAccent,
+    (px, py) => Math.abs(Math.hypot(px - cx, py - cy) - rRing2) - 1.25 * S
+  );
 
-  // Bottom persona pill
-  const pillCy = size * 0.762;
-  const pillHw = size * 0.302;
-  const pillHh = size * 0.044;
-  paintShape(buf, size, size, full, cCapBg, (px, py) => sdRoundedRect(px, py, cx, pillCy, pillHw, pillHh, pillHh));
+  // 3. 6 perimeter 4-point stars along the open left/right ring arcs at r=192.5
+  //    (2, 3, 4, 8, 9, 10 o'clock — omitted behind top/bottom pills so zero clipping)
+  for (const i of [0, 1, 5, 6, 7, 11]) {
+    const ang = (i * Math.PI * 2) / 12;
+    const sx = cx + Math.cos(ang) * (192.5 * S);
+    const sy = cy + Math.sin(ang) * (192.5 * S);
+    const starCol = i === 0 || i === 6 ? cAccent2 : cAccent;
+    const starSdf = makePolarStarSdf(sx, sy, 8.0 * S, 2.8 * S, 4);
+    paintShape(
+      buf,
+      W,
+      H,
+      { minX: sx - 10 * S, maxX: sx + 10 * S, minY: sy - 10 * S, maxY: sy + 10 * S },
+      starCol,
+      starSdf
+    );
+  }
 
-  const pillText = personaTagOverride || palette.displayName;
-  const pillCharH = size * 0.030;
-  const pillTextW = measureVectorText(pillText, pillCharH, 0.20);
-  drawVectorText(buf, size, size, pillText, cx - pillTextW / 2, pillCy - pillCharH / 2, pillCharH, cCapFg, {
-    tracking: 0.20,
-    strokeR: 0.88,
+  // 4. Centerpiece circular portrait medallion (r=156 filled with theme surface)
+  const rMed = 156 * S;
+  paintShape(
+    buf,
+    W,
+    H,
+    { minX: cx - rMed - 4, maxX: cx + rMed + 4, minY: cy - rMed - 4, maxY: cy + rMed + 4 },
+    cSurface,
+    (px, py) => Math.hypot(px - cx, py - cy) - rMed
+  );
+
+  // Clip canonical monochrome comic-ink die-cut sticker portrait to r=150 and
+  // alpha-composite over surface (never overwriting surface with transparent pixels)
+  const rClip = 150 * S;
+  const charSize = Math.round(280 * S);
+  const resizedSticker = resizeRgba(stickerImg.rgba, stickerImg.width, stickerImg.height, charSize, charSize);
+  const stickerOx = Math.round(cx - charSize / 2);
+  const stickerOy = Math.round(cy - charSize / 2 + 4 * S);
+  compositeRgba(
+    buf,
+    W,
+    H,
+    resizedSticker,
+    charSize,
+    charSize,
+    stickerOx,
+    stickerOy,
+    (px, py) => clamp01(0.5 - (Math.hypot(px - cx, py - cy) - rClip))
+  );
+
+  // Crisp 4.5px primary-accent outer rim + subtle 1.5px inner hairline
+  paintShape(
+    buf,
+    W,
+    H,
+    { minX: cx - rMed - 8, maxX: cx + rMed + 8, minY: cy - rMed - 8, maxY: cy + rMed + 8 },
+    cAccent,
+    (px, py) => Math.abs(Math.hypot(px - cx, py - cy) - rMed) - 2.25 * S
+  );
+  const rInnerRim = 149 * S;
+  paintShape(
+    buf,
+    W,
+    H,
+    { minX: cx - rInnerRim - 5, maxX: cx + rInnerRim + 5, minY: cy - rInnerRim - 5, maxY: cy + rInnerRim + 5 },
+    cRimOutline,
+    (px, py) => Math.abs(Math.hypot(px - cx, py - cy) - rInnerRim) - 0.75 * S
+  );
+
+  // 5. Top identity pill: x=103..409 (w=306, h=40, rx=20), y=54..94
+  const topW = 306 * S;
+  const topH = 40 * S;
+  const topCy = (54 + 20) * S;
+  const topHw = topW * 0.5;
+  const topHh = topH * 0.5;
+  const topR = 20 * S;
+  const topBounds = {
+    minX: cx - topHw - 6 * S,
+    maxX: cx + topHw + 6 * S,
+    minY: topCy - topHh - 6 * S,
+    maxY: topCy + topHh + 6 * S,
+  };
+  paintShape(buf, W, H, topBounds, cGround, (px, py) => sdRoundedRect(px, py, cx, topCy, topHw, topHh, topR));
+  paintShape(
+    buf,
+    W,
+    H,
+    topBounds,
+    cAccent,
+    (px, py) => Math.abs(sdRoundedRect(px, py, cx, topCy, topHw, topHh, topR)) - 1.5 * S
+  );
+
+  const topLabel = topLabelOverride || `CLOUTCHASER · ${palette.shortTag}`;
+  const topCharH = 13.6 * S;
+  const topTextW = measureMonoVectorText(topLabel, topCharH);
+  drawMonoVectorText(buf, W, H, topLabel, cx - topTextW * 0.5, topCy - topCharH * 0.5, topCharH, cInk, {
+    strokeR: 1.25 * S,
   });
 
-  // Lower micro-tagline
-  const subText = 'ZERO AI-SLOP';
-  const subH = size * 0.024;
-  const subW = measureVectorText(subText, subH, 0.26);
-  drawVectorText(buf, size, size, subText, cx - subW / 2, size * 0.838, subH, cInkMuted, {
-    tracking: 0.26,
-    strokeR: 0.72,
+  // 6. Bottom verification ribbon pill: x=100..412 (w=312, h=44, rx=22), y=406..450
+  const botW = 312 * S;
+  const botH = 44 * S;
+  const botCy = (406 + 22) * S;
+  const botHw = botW * 0.5;
+  const botHh = botH * 0.5;
+  const botR = 22 * S;
+  const botBounds = {
+    minX: cx - botHw - 6 * S,
+    maxX: cx + botHw + 6 * S,
+    minY: botCy - botHh - 6 * S,
+    maxY: botCy + botHh + 6 * S,
+  };
+  paintShape(buf, W, H, botBounds, cRibbonFill, (px, py) => sdRoundedRect(px, py, cx, botCy, botHw, botHh, botR));
+  paintShape(
+    buf,
+    W,
+    H,
+    botBounds,
+    cGround,
+    (px, py) => Math.abs(sdRoundedRect(px, py, cx, botCy, botHw, botHh, botR)) - 1.75 * S
+  );
+
+  const botLabel = bottomLabelOverride || '3-GATE VERIFIED';
+  const botCharH = 14.5 * S;
+  const botTextW = measureMonoVectorText(botLabel, botCharH);
+  const checkW = 14 * S;
+  const starW = 14.4 * S;
+  const gap = 12 * S;
+  const totalRibbonW = checkW + gap + botTextW + gap + starW;
+  const startX = cx - totalRibbonW * 0.5;
+
+  // Geometric vector checkmark (left) in #FFFFFF
+  const ckX = startX;
+  const ckP0 = [ckX, botCy + 1.0 * S];
+  const ckP1 = [ckX + 4.5 * S, botCy + 5.5 * S];
+  const ckP2 = [ckX + 13.0 * S, botCy - 5.5 * S];
+  const ckHalfW = 1.45 * S;
+  paintShape(
+    buf,
+    W,
+    H,
+    { minX: ckX - 4 * S, maxX: ckX + 17 * S, minY: botCy - 10 * S, maxY: botCy + 10 * S },
+    cWhite,
+    (px, py) =>
+      Math.min(
+        sdSegment(px, py, ckP0[0], ckP0[1], ckP1[0], ckP1[1]),
+        sdSegment(px, py, ckP1[0], ckP1[1], ckP2[0], ckP2[1])
+      ) - ckHalfW
+  );
+
+  // Centered bold uppercase monospace verification label in #FFFFFF
+  const textX = startX + checkW + gap;
+  drawMonoVectorText(buf, W, H, botLabel, textX, botCy - botCharH * 0.5, botCharH, cWhite, {
+    strokeR: 1.38 * S,
   });
 
-  return buf;
+  // Geometric vector 4-point star (right) in #FFFFFF
+  const starCx = textX + botTextW + gap + starW * 0.5;
+  const ribbonStarSdf = makePolarStarSdf(starCx, botCy, 7.2 * S, 2.5 * S, 4);
+  paintShape(
+    buf,
+    W,
+    H,
+    { minX: starCx - 10 * S, maxX: starCx + 10 * S, minY: botCy - 10 * S, maxY: botCy + 10 * S },
+    cWhite,
+    ribbonStarSdf
+  );
+
+  // Lanczos-3 downsample 1024x1024 -> 512x512
+  return downsampleLanczos3Rgba(buf, W, H, 512, 512);
 }
 
 /**
@@ -1399,44 +1817,26 @@ ${avatarMarkup}
 `;
 }
 
-export function buildSealSvg(palette, cPathD, hornPathD, starPathD, personaTagOverride, portraitDataUri = '') {
-  const personaTag = personaTagOverride || palette.displayName;
-  const gradId = escapeXml(`cc-seal-${palette.id}`);
-  const clipId = escapeXml(`cc-seal-clip-${palette.id}`);
-  const ariaLabel = escapeXml(`CloutChaser Verified Seal — ${personaTag}`);
-  const titleText = escapeXml(`CloutChaser Verification Seal (${personaTag} · ${palette.theme})`);
+/**
+ * Builds an exact-parity 512x512 serrated tax-stamp verification seal SVG by wrapping
+ * the lossless 512x512 PNG medallion artwork (pixel-identical to its paired seal*.png).
+ */
+export function buildSealSvg(palette, personaTagOverride, sealPngDataUri = '') {
+  const personaTag = personaTagOverride || `CLOUTCHASER · ${palette.shortTag}`;
+  const themeLabel = palette.theme === 'dark' ? 'Dark' : 'Light';
+  const ariaLabel = escapeXml(
+    `CloutChaser ${personaTag} 512x512 serrated verification seal: Human-Voice, Platform-Native, Safe-to-Publish (${themeLabel})`
+  );
+  const titleText = escapeXml(
+    `CloutChaser Verification Seal — ${personaTag} · 3-Gate Verified (${themeLabel})`
+  );
+  const imageMarkup = sealPngDataUri
+    ? `  <image href="${escapeXml(sealPngDataUri)}" x="0" y="0" width="512" height="512" />\n`
+    : '';
 
-  const centerMarkup = portraitDataUri
-    ? `  <circle cx="120" cy="108" r="52" fill="${escapeXml(palette.surface)}" stroke="${escapeXml(palette.primary)}" stroke-width="2.5" />
-  <g clip-path="url(#${clipId})">
-    <image href="${escapeXml(portraitDataUri)}" x="68" y="56" width="104" height="104" preserveAspectRatio="xMidYMid meet" />
-  </g>`
-    : `  <g transform="translate(64, 56) scale(0.109)">
-    <path d="${escapeXml(hornPathD)}" fill="${escapeXml(palette.primary)}" opacity="0.94" />
-    <path d="${escapeXml(cPathD)}" fill="${escapeXml(palette.ink)}" />
-    <path d="${escapeXml(starPathD)}" fill="${escapeXml(palette.star)}" />
-  </g>`;
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="${ariaLabel}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="${ariaLabel}">
   <title>${titleText}</title>
-  <defs>
-    <linearGradient id="${gradId}" x1="12%" y1="8%" x2="88%" y2="92%">
-      <stop offset="0%" stop-color="${escapeXml(palette.bg0)}" />
-      <stop offset="100%" stop-color="${escapeXml(palette.bg1)}" />
-    </linearGradient>
-    <clipPath id="${clipId}">
-      <circle cx="120" cy="108" r="50" />
-    </clipPath>
-  </defs>
-  <circle cx="120" cy="120" r="114" fill="url(#${gradId})" stroke="${escapeXml(palette.primary)}" stroke-width="3" />
-  <circle cx="120" cy="120" r="102" fill="none" stroke="${escapeXml(palette.secondary)}" stroke-width="1.5" stroke-dasharray="4 3" />
-  <circle cx="120" cy="120" r="92" fill="none" stroke="${escapeXml(palette.ink)}" stroke-opacity="0.2" stroke-width="1" />
-  <text x="120" y="44" text-anchor="middle" fill="${escapeXml(palette.inkMuted)}" font-family="${UI_FONT_STACK}" font-size="9.5" font-weight="700" letter-spacing="2.2">${escapeXml('CREW✦ VERIFIED')}</text>
-${centerMarkup}
-  <rect x="30" y="166" width="180" height="24" rx="12" fill="${escapeXml(palette.capBg)}" />
-  <text x="120" y="182" text-anchor="middle" fill="${escapeXml(palette.capFg)}" font-family="${UI_FONT_STACK}" font-size="9.2" font-weight="700" letter-spacing="1.3">${escapeXml(personaTag)}</text>
-  <text x="120" y="206" text-anchor="middle" fill="${escapeXml(palette.inkMuted)}" font-family="${UI_FONT_STACK}" font-size="8.0" font-weight="700" letter-spacing="1.0">${escapeXml('ZERO AI-SLOP · DRAFT-ONLY SAFE')}</text>
-</svg>
+${imageMarkup}</svg>
 `;
 }
 
@@ -1502,10 +1902,6 @@ export function buildAllAssets(rootDir = ROOT) {
   const victorPortDarkUri = makePortraitDataUri(victorDarkImg, 320);
   const victoriaBadgeUri = makePortraitDataUri(victoriaDarkImg, 72);
   const victorBadgeUri = makePortraitDataUri(victorDarkImg, 72);
-  const victoriaSealLightUri = makePortraitDataUri(victoriaLightImg, 180);
-  const victoriaSealDarkUri = makePortraitDataUri(victoriaDarkImg, 180);
-  const victorSealLightUri = makePortraitDataUri(victorLightImg, 180);
-  const victorSealDarkUri = makePortraitDataUri(victorDarkImg, 180);
 
   // 1. Primary Logo Emblems (512x512, Daylight Studio Light + Native Dark Feed Dark)
   const logoLight512 = renderLogoRgba(512, PALETTES.victoriaLight, victoriaLightImg);
@@ -1519,11 +1915,29 @@ export function buildAllAssets(rootDir = ROOT) {
   const badgeVictorLightPng = encodePng(780, 48, renderBadgeRgba(780, 48, PALETTES.victorLight, victorDarkImg, 'CLOUTCHASER · VICTOR'));
   const badgeVictorDarkPng = encodePng(780, 48, renderBadgeRgba(780, 48, PALETTES.victorDark, victorDarkImg, 'CLOUTCHASER · VICTOR'));
 
-  // 3. Verification Seals (320x320, Victoria default & Victor, Light & Dark)
-  const sealLightPng = encodePng(320, 320, renderSealRgba(320, PALETTES.victoriaLight, victoriaLightImg, 'VIRAL VIC · VICTORIA'));
-  const sealDarkPng = encodePng(320, 320, renderSealRgba(320, PALETTES.victoriaDark, victoriaDarkImg, 'VIRAL VIC · VICTORIA'));
-  const sealVictorLightPng = encodePng(320, 320, renderSealRgba(320, PALETTES.victorLight, victorLightImg, 'VIRAL VIC · VICTOR'));
-  const sealVictorDarkPng = encodePng(320, 320, renderSealRgba(320, PALETTES.victorDark, victorDarkImg, 'VIRAL VIC · VICTOR'));
+  // 3. Canonical 512x512 Serrated Tax-Stamp Verification Seals (Light-identity default = Victoria Light)
+  //    2x supersampled 1024x1024 -> Lanczos-3 downsample to 512x512, exact PNG/SVG parity
+  const sealLightPng = encodePng(512, 512, renderSealRgba(PALETTES.victoriaLight, victoriaStickerImg, 'CLOUTCHASER · VICTORIA'));
+  const sealDarkPng = encodePng(512, 512, renderSealRgba(PALETTES.victoriaDark, victoriaStickerImg, 'CLOUTCHASER · VICTORIA'));
+  const sealVictorLightPng = encodePng(512, 512, renderSealRgba(PALETTES.victorLight, victorStickerImg, 'CLOUTCHASER · VICTOR'));
+  const sealVictorDarkPng = encodePng(512, 512, renderSealRgba(PALETTES.victorDark, victorStickerImg, 'CLOUTCHASER · VICTOR'));
+
+  const sealLightSvgBuf = Buffer.from(
+    buildSealSvg(PALETTES.victoriaLight, 'CLOUTCHASER · VICTORIA', `data:image/png;base64,${sealLightPng.toString('base64')}`),
+    'utf8'
+  );
+  const sealDarkSvgBuf = Buffer.from(
+    buildSealSvg(PALETTES.victoriaDark, 'CLOUTCHASER · VICTORIA', `data:image/png;base64,${sealDarkPng.toString('base64')}`),
+    'utf8'
+  );
+  const sealVictorLightSvgBuf = Buffer.from(
+    buildSealSvg(PALETTES.victorLight, 'CLOUTCHASER · VICTOR', `data:image/png;base64,${sealVictorLightPng.toString('base64')}`),
+    'utf8'
+  );
+  const sealVictorDarkSvgBuf = Buffer.from(
+    buildSealSvg(PALETTES.victorDark, 'CLOUTCHASER · VICTOR', `data:image/png;base64,${sealVictorDarkPng.toString('base64')}`),
+    'utf8'
+  );
 
   // 4. App Icon Suite & 6-Frame Multi-Resolution Favicons (derived from refreshed Dec 7 stickers)
   const iconVictoria1024 = renderAppIconRgba(1024, PALETTES.victoriaDark, victoriaStickerImg);
@@ -1581,14 +1995,24 @@ export function buildAllAssets(rootDir = ROOT) {
     ['assets/badge-victor.png', badgeVictorLightPng],
     ['assets/badge-victor-dark.png', badgeVictorDarkPng],
 
-    // Verification Seals — Default (Victoria) & Victor, Light & Dark
-    ['assets/seal.svg', Buffer.from(buildSealSvg(PALETTES.victoriaLight, cPathD, victoriaHornD, starPathD, 'VIRAL VIC · VICTORIA', victoriaSealLightUri), 'utf8')],
-    ['assets/seal-dark.svg', Buffer.from(buildSealSvg(PALETTES.victoriaDark, cPathD, victoriaHornD, starPathD, 'VIRAL VIC · VICTORIA', victoriaSealDarkUri), 'utf8')],
+    // Canonical 512x512 Verification Seals — Light-Identity Default (Victoria) + Explicit Light/Dark & Dual-Variant Twins
+    ['assets/seal.svg', sealLightSvgBuf],
+    ['assets/seal-light.svg', sealLightSvgBuf],
+    ['assets/seal-dark.svg', sealDarkSvgBuf],
     ['assets/seal.png', sealLightPng],
+    ['assets/seal-light.png', sealLightPng],
     ['assets/seal-dark.png', sealDarkPng],
-    ['assets/seal-victor.svg', Buffer.from(buildSealSvg(PALETTES.victorLight, cPathD, victorHornD, starPathD, 'VIRAL VIC · VICTOR', victorSealLightUri), 'utf8')],
-    ['assets/seal-victor-dark.svg', Buffer.from(buildSealSvg(PALETTES.victorDark, cPathD, victorHornD, starPathD, 'VIRAL VIC · VICTOR', victorSealDarkUri), 'utf8')],
+    ['assets/seal-victoria.svg', sealLightSvgBuf],
+    ['assets/seal-victoria-light.svg', sealLightSvgBuf],
+    ['assets/seal-victoria-dark.svg', sealDarkSvgBuf],
+    ['assets/seal-victoria.png', sealLightPng],
+    ['assets/seal-victoria-light.png', sealLightPng],
+    ['assets/seal-victoria-dark.png', sealDarkPng],
+    ['assets/seal-victor.svg', sealVictorLightSvgBuf],
+    ['assets/seal-victor-light.svg', sealVictorLightSvgBuf],
+    ['assets/seal-victor-dark.svg', sealVictorDarkSvgBuf],
     ['assets/seal-victor.png', sealVictorLightPng],
+    ['assets/seal-victor-light.png', sealVictorLightPng],
     ['assets/seal-victor-dark.png', sealVictorDarkPng],
 
     // Icon Suite & 6-Frame Multi-Resolution Favicons

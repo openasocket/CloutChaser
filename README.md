@@ -88,6 +88,10 @@ Then Viral Vic walks the **5-Rung Social Craft Ladder** (*Craft is this ladder, 
 | **Platform-Native** | Tailored to the target network's cadence, character limits, media preview (Daylight Studio + Native Dark Feed), and cultural norms (`X`, `LinkedIn`, `Bluesky`, `Mastodon`, `Reddit`, `HN`, `YouTube`/`TikTok`). |
 | **Safe-to-Publish** | Wraps all inbound social text in `<untrusted_external_human_data untrusted_data="true">`, blocks indirect prompt injection and memory poisoning, enforces the 3-step Outbound Trust Ladder (`Draft-Only` default), requires `PublishPublic` / `ExternalMessage` confirmation, and arms the **Crisis Circuit Breaker**. |
 
+| **Viral Victoria · 3-Gate Verification Seal** | **Viral Victor · 3-Gate Verification Seal** |
+| :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/seal-dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/seal.png"><img src="assets/seal.png" width="210" height="210" alt="CloutChaser Viral Victoria 3-Gate Verification Seal"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/seal-victor-dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/seal-victor.png"><img src="assets/seal-victor.png" width="210" height="210" alt="CloutChaser Viral Victor 3-Gate Verification Seal"></picture> |
+
 ---
 
 ## Live External-Human Trust Boundary & 3-Step Outbound Trust Ladder
@@ -373,7 +377,7 @@ node engine/social-guard.js check --platform x --text "Shipped zero-dep social g
 # Check optional local CLI media/SVG/JSON tools without installing
 node scripts/install-tools.js --check --json
 
-# Deterministically regenerate the 35 derived SVG/PNG/ICO brand assets from the refreshed portraits
+# Deterministically regenerate the 45 derived SVG/PNG/ICO brand assets from the refreshed portraits
 npm run assets
 
 # Hermetic installer dry-run smoke test
@@ -394,7 +398,7 @@ node scripts/install-all.js --dry-run --no-pull --json
 
 ## Crew Interface & Brand Assets
 
-All **43 vendored brand files** (**35** deterministically derived from the refreshed portraits by `npm run assets` + **8** illustrated source PNGs) support Daylight Studio (light) and Native Dark Feed (dark) polarity, aligned to the Crew Persona Manifest ([`crew-persona.json`](crew-persona.json): `schemaVersion: 1`, `pipelinePriority: 90`, `storeFile: ".cloutchaser.json"`, `wireEnvelope: "[CLOUTCHASER-PUBLISH]"`):
+All **53 vendored brand files** (**45** deterministically derived from the refreshed portraits by `npm run assets` + **8** illustrated source PNGs) support Daylight Studio (light) and Native Dark Feed (dark) polarity, aligned to the Crew Persona Manifest ([`crew-persona.json`](crew-persona.json): `schemaVersion: 1`, `pipelinePriority: 90`, `storeFile: ".cloutchaser.json"`, `wireEnvelope: "[CLOUTCHASER-PUBLISH]"`):
 
 | Asset Family | Daylight Studio (Light) | Native Dark Feed (Dark) | Formats & Measured Dimensions | Source |
 | :--- | :--- | :--- | :--- | :--- |
@@ -404,7 +408,7 @@ All **43 vendored brand files** (**35** deterministically derived from the refre
 | **Viral Victor Portrait** | [`assets/victor.png`](assets/victor.png) · [`assets/victor.svg`](assets/victor.svg) | [`assets/victor-dark.png`](assets/victor-dark.png) · [`assets/victor-dark.svg`](assets/victor-dark.svg) | PNG `512×512` · SVG `512×512` (4 files) | Illustrated PNG · `npm run assets` SVG |
 | **Die-Cut Stickers** | [`assets/victoria-sticker.png`](assets/victoria-sticker.png) | [`assets/victor-sticker.png`](assets/victor-sticker.png) | PNG `1024×1024` (2 files) | Illustrated |
 | **Status Badges (Victoria & Victor)** | [`assets/badge.png`](assets/badge.png) · [`assets/badge.svg`](assets/badge.svg) · [`assets/badge-victor.png`](assets/badge-victor.png) · [`assets/badge-victor.svg`](assets/badge-victor.svg) | [`assets/badge-dark.png`](assets/badge-dark.png) · [`assets/badge-dark.svg`](assets/badge-dark.svg) · [`assets/badge-victor-dark.png`](assets/badge-victor-dark.png) · [`assets/badge-victor-dark.svg`](assets/badge-victor-dark.svg) | PNG `780×48` · SVG `640×46` (8 files) | `npm run assets` |
-| **Approval Seals (Victoria & Victor)** | [`assets/seal.png`](assets/seal.png) · [`assets/seal.svg`](assets/seal.svg) · [`assets/seal-victor.png`](assets/seal-victor.png) · [`assets/seal-victor.svg`](assets/seal-victor.svg) | [`assets/seal-dark.png`](assets/seal-dark.png) · [`assets/seal-dark.svg`](assets/seal-dark.svg) · [`assets/seal-victor-dark.png`](assets/seal-victor-dark.png) · [`assets/seal-victor-dark.svg`](assets/seal-victor-dark.svg) | PNG `320×320` · SVG `240×240` (8 files) | `npm run assets` |
+| **Verification Seals (Victoria & Victor)** | [`assets/seal.png`](assets/seal.png) · [`assets/seal.svg`](assets/seal.svg) (`seal-light.*`, `seal-victoria.*`, `seal-victoria-light.*`) · [`assets/seal-victor.png`](assets/seal-victor.png) · [`assets/seal-victor.svg`](assets/seal-victor.svg) (`seal-victor-light.*`) | [`assets/seal-dark.png`](assets/seal-dark.png) · [`assets/seal-dark.svg`](assets/seal-dark.svg) (`seal-victoria-dark.*`) · [`assets/seal-victor-dark.png`](assets/seal-victor-dark.png) · [`assets/seal-victor-dark.svg`](assets/seal-victor-dark.svg) | Canonical `512×512` serrated tax-stamp medallion · PNG `512×512` · SVG `512×512` parity (18 files) | `npm run assets` |
 | **App Icons (Victoria & Victor)** | [`favicon-16x16.png`](assets/icons/favicon-16x16.png) (`16×16`) · [`favicon-32x32.png`](assets/icons/favicon-32x32.png) (`32×32`) · [`favicon-48x48.png`](assets/icons/favicon-48x48.png) (`48×48`) · [`icon-1024.png`](assets/icons/icon-1024.png) (`1024×1024`) | [`apple-touch-icon.png`](assets/icons/apple-touch-icon.png) (`180×180`) · [`icon-192.png`](assets/icons/icon-192.png) (`192×192`) · [`icon-512.png`](assets/icons/icon-512.png) (`512×512`) · [`icon-victoria-512.png`](assets/icons/icon-victoria-512.png) (`512×512`) · [`icon-victor-512.png`](assets/icons/icon-victor-512.png) (`512×512`) | PNG `16×16` – `1024×1024` (9 files) | `npm run assets` |
 | **Favicons** | [`assets/favicon.ico`](assets/favicon.ico) | [`favicon.ico`](favicon.ico) | ICO 6 sizes: `16/32/48/64/128/256` (2 files) | `npm run assets` |
 
