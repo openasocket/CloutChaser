@@ -7,6 +7,8 @@
 node_modules/
 *.tmp
 .cloutchaser-memory/
+.crew/graph.json
+.propellerhead-graph/
 rustygraphify-out/
 .ai-audit/
 .agents/hooks.json

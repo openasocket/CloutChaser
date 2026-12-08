@@ -48,7 +48,7 @@ node scripts/install-all.js --harness claude,cursor
 --sloptimize[=auto|enabled|disabled]  Configure SlopTimize (st) mode (bare --sloptimize sets enabled;
                                       default: CREW_SLOPTIMIZE_MODE or auto)
 --no-sloptimize                       Disable SlopTimize (st) prefixing and prompt lazy-load
---graph-nav[=auto|enabled|disabled]   Configure RustyGraphify graph-nav mode (bare --graph-nav sets enabled;
+--graph-nav[=auto|enabled|disabled]   Configure CrewGraph (crew-graph) graph-nav mode (bare --graph-nav sets enabled;
                                       default: CREW_GRAPH_NAVIGATION_MODE or auto)
 --no-graph-nav                        Disable graph-navigation lazy-load
 --json                                Emit machine-readable JSON sync report
@@ -211,7 +211,7 @@ node engine/social-guard.js check --platform linkedin --file .local/draft.txt --
 | `CREW_SLOPTIMIZE_MODE` | `auto` | SlopTimize (`st`) policy (`auto`, `enabled`, `disabled`); overrides persisted config and Crew registry. |
 | `CREW_SLOPTIMIZE_ENABLED` | *(unset)* | Crew runtime boolean (`1` = `enabled`, `0` = `disabled`) when `CREW_SLOPTIMIZE_MODE` is unset. |
 | `CREW_SLOPTIMIZE_PROMPT` | *(unset)* | Verified regular-file path to `sloptimize.md` for environment-validated lazy-loading when `st` is active. |
-| `CREW_GRAPH_NAVIGATION_MODE` | `auto` | RustyGraphify graph-navigation policy (`auto`, `enabled`, `disabled`); overrides persisted config and Crew registry. |
+| `CREW_GRAPH_NAVIGATION_MODE` | `auto` | CrewGraph (`crew-graph`) graph-navigation policy (`auto`, `enabled`, `disabled`); overrides persisted config and Crew registry. Reads `.crew/graph.json` (with read-only legacy fallback to `.propellerhead-graph/graph.json` and `rustygraphify-out/graph.json`) and yields writes to `crew-flashmob` when `$CREW_CONFIG_DIR/graph-owner.json` claims ownership. |
 | `CREW_GRAPH_NAVIGATION_ENABLED` | *(unset)* | Crew runtime boolean (`1` = `enabled`, `0` = `disabled`) when `CREW_GRAPH_NAVIGATION_MODE` is unset. |
 | `CREW_GRAPH_NAVIGATION_PROMPT` | *(unset)* | Verified regular-file path to `graph-navigation.md` for environment-validated lazy-loading when a repo graph is active. |
 | `ST_DISABLED` | *(unset)* | Set to `1`/`true` as a hard opt-out disabling SlopTimize (`st`) command prefixing and prompt lazy-load. |

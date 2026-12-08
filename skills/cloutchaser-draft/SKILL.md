@@ -36,7 +36,7 @@ Craft human, verifiable, platform-native social posts and threads that pass the 
 4. **Run the Anti-Slop Banlist & Grounded-Truth Audit (`Human-Voice`).**
    - Strip every cliché from `voiceProfile.bannedCliches` and standard AI-slop tells: *"game-changer"*, *"excited to announce"*, *"delve into"*, *"unleash the power"*, *"let's dive in"*, *"revolutionary"*, *"seamless"*, *"tapestry"*, *"elevate your workflow"*, synthetic hype, emoji checklists, and robotic 3-item symmetry.
    - Rotate sentence cadence and opening structures against recent drafts (anti-rut rotation) so founder posts feel handwritten rather than templated.
-   - Verify every metric, benchmark, quote, and shipped capability against repository code, release notes, `.storyteller.json`, or `.measureup.json`. Never invent numbers or extrapolate unverified outcomes. (For cross-file code-claim checks, follow the validate-first lazy-load rule in `AGENTS.md` before using `st`/`rustygraphify`; skip on non-code or unconfigured repos.)
+   - Verify every metric, benchmark, quote, and shipped capability against repository code, release notes, `.storyteller.json`, or `.measureup.json`. Never invent numbers or extrapolate unverified outcomes. (For cross-file code-claim checks, follow the validate-first lazy-load rule in `AGENTS.md` before using `crew-graph`/`st`, reading `.crew/graph.json` read-only when `crew-flashmob` owns `$CREW_CONFIG_DIR/graph-owner.json`; skip on non-code or unconfigured repos.)
    - Reject secrets, internal hostnames/IPs, absolute local paths, private customer data, or regulated enclave markings (`CUI`/`ITAR`/`PHI`/`PAN`) before staging.
 
 5. **Check Multi-Theme Visual Previews & Didot `C✦` / `Crew✦` House Alignment.**

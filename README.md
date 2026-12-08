@@ -265,7 +265,7 @@ node scripts/install-all.js --harness antigravity --antigravity-mode=agents
 # opt in to mirrored standalone skills if required:
 node scripts/install-all.js --mirror-skills
 
-# Optional SlopTimize (st) & RustyGraphify graph-navigation policy flags:
+# Optional SlopTimize (st) & CrewGraph (crew-graph) graph-navigation policy flags:
 node scripts/install-all.js --sloptimize --graph-nav
 node scripts/install-all.js --no-sloptimize --no-graph-nav
 ```

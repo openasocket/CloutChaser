@@ -2,9 +2,11 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const { spawnSync } = require('node:child_process');
 
 const installer = require('../scripts/install-tools');
@@ -12,7 +14,7 @@ const { findSecret } = require('../hooks/guard');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCRIPT_PATH = path.join(ROOT, 'scripts', 'install-tools.js');
-const EXPECTED_TOOL_IDS = ['jq', 'svgo', 'resvg', 'ffmpeg', 'sharp'];
+const EXPECTED_TOOL_IDS = ['crew-graph', 'jq', 'svgo', 'resvg', 'ffmpeg', 'sharp'];
 
 function runCli(args, extraEnv = {}) {
   return spawnSync(process.execPath, [SCRIPT_PATH, ...args], {
@@ -107,26 +109,33 @@ describe('install-tools CLI --check and --dry-run across darwin, linux, win32', 
   });
 
   it('executeInstallPlan never invokes spawnFn during checkOnly or dryRun', () => {
-    const plan = installer.buildInstallPlan({
-      platform: 'darwin',
-      managers: { brew: '/opt/homebrew/bin/brew', npm: '/usr/local/bin/npm' },
-      skipDetectInstalled: true,
+    withTempDir((dir) => {
+      const plan = installer.buildInstallPlan({
+        platform: 'darwin',
+        env: { HOME: dir, CREW_CONFIG_DIR: path.join(dir, 'crew'), PATH: '' },
+        managers: {
+          'github-release': 'builtin:https-sha256',
+          brew: '/opt/homebrew/bin/brew',
+          npm: '/usr/local/bin/npm',
+        },
+        skipDetectInstalled: true,
+      });
+
+      let spawnCalls = 0;
+      const spySpawn = () => {
+        spawnCalls += 1;
+        return { status: 0, stdout: '', stderr: '' };
+      };
+
+      const dryReport = installer.executeInstallPlan(plan, { dryRun: true, spawnFn: spySpawn });
+      assert.equal(spawnCalls, 0, 'dryRun must never invoke spawnFn');
+      assert.equal(dryReport.mode, 'dry-run');
+      assert.equal(dryReport.summary.wouldInstall, EXPECTED_TOOL_IDS.length);
+
+      const checkReport = installer.executeInstallPlan(plan, { checkOnly: true, spawnFn: spySpawn });
+      assert.equal(spawnCalls, 0, 'checkOnly must never invoke spawnFn');
+      assert.equal(checkReport.mode, 'check');
     });
-
-    let spawnCalls = 0;
-    const spySpawn = () => {
-      spawnCalls += 1;
-      return { status: 0, stdout: '', stderr: '' };
-    };
-
-    const dryReport = installer.executeInstallPlan(plan, { dryRun: true, spawnFn: spySpawn });
-    assert.equal(spawnCalls, 0, 'dryRun must never invoke spawnFn');
-    assert.equal(dryReport.mode, 'dry-run');
-    assert.equal(dryReport.summary.wouldInstall, EXPECTED_TOOL_IDS.length);
-
-    const checkReport = installer.executeInstallPlan(plan, { checkOnly: true, spawnFn: spySpawn });
-    assert.equal(spawnCalls, 0, 'checkOnly must never invoke spawnFn');
-    assert.equal(checkReport.mode, 'check');
   });
 
   it('executeInstallPlan invokes spawnFn with shell: false and scrubbed env in simulated install mode', () => {
@@ -179,77 +188,83 @@ describe('install-tools CLI --check and --dry-run across darwin, linux, win32', 
 
 describe('--no-sudo excludes Linux root package manager strategies', () => {
   it('excludes apt, dnf, and pacman on Linux when noSudo is true', () => {
-    const rootOnlyManagers = {
-      apt: '/usr/bin/apt-get',
-      dnf: '/usr/bin/dnf',
-      pacman: '/usr/bin/pacman',
-      sudo: '/usr/bin/sudo',
-    };
+    withTempDir((dir) => {
+      const soloEnv = { HOME: dir, CREW_CONFIG_DIR: path.join(dir, 'crew'), PATH: '' };
+      const rootOnlyManagers = {
+        apt: '/usr/bin/apt-get',
+        dnf: '/usr/bin/dnf',
+        pacman: '/usr/bin/pacman',
+        sudo: '/usr/bin/sudo',
+      };
 
-    // Baseline without --no-sudo uses sudo + apt/pacman for jq, resvg, ffmpeg
-    const withSudo = installer.buildInstallPlan({
-      platform: 'linux',
-      managers: rootOnlyManagers,
-      noSudo: false,
-      isRoot: false,
-      skipDetectInstalled: true,
-    });
-    const jqWithSudo = withSudo.items.find((i) => i.id === 'jq');
-    const ffmpegWithSudo = withSudo.items.find((i) => i.id === 'ffmpeg');
-    const resvgWithSudo = withSudo.items.find((i) => i.id === 'resvg');
-    assert.equal(jqWithSudo.manager, 'apt');
-    assert.equal(jqWithSudo.binary, '/usr/bin/sudo');
-    assert.equal(ffmpegWithSudo.manager, 'apt');
-    assert.equal(resvgWithSudo.manager, 'pacman');
+      // Baseline without --no-sudo uses sudo + apt/pacman for jq, resvg, ffmpeg
+      const withSudo = installer.buildInstallPlan({
+        platform: 'linux',
+        env: soloEnv,
+        managers: rootOnlyManagers,
+        noSudo: false,
+        isRoot: false,
+        skipDetectInstalled: true,
+      });
+      const jqWithSudo = withSudo.items.find((i) => i.id === 'jq');
+      const ffmpegWithSudo = withSudo.items.find((i) => i.id === 'ffmpeg');
+      const resvgWithSudo = withSudo.items.find((i) => i.id === 'resvg');
+      assert.equal(jqWithSudo.manager, 'apt');
+      assert.equal(jqWithSudo.binary, '/usr/bin/sudo');
+      assert.equal(ffmpegWithSudo.manager, 'apt');
+      assert.equal(resvgWithSudo.manager, 'pacman');
 
-    // With --no-sudo, apt / dnf / pacman MUST NEVER be chosen or suggested
-    const withoutSudo = installer.buildInstallPlan({
-      platform: 'linux',
-      managers: rootOnlyManagers,
-      noSudo: true,
-      isRoot: false,
-      skipDetectInstalled: true,
-    });
-    assert.equal(withoutSudo.noSudo, true);
+      // With --no-sudo, apt / dnf / pacman MUST NEVER be chosen or suggested
+      const withoutSudo = installer.buildInstallPlan({
+        platform: 'linux',
+        env: soloEnv,
+        managers: rootOnlyManagers,
+        noSudo: true,
+        isRoot: false,
+        skipDetectInstalled: true,
+      });
+      assert.equal(withoutSudo.noSudo, true);
 
-    const forbiddenRootManagers = new Set(['apt', 'dnf', 'pacman', 'sudo']);
-    for (const item of withoutSudo.items) {
-      assert.ok(
-        !forbiddenRootManagers.has(item.manager),
-        `--no-sudo must exclude root manager "${item.manager}" for ${item.id}`
-      );
-      assert.equal(item.action, 'manual-required');
-      assert.equal(item.binary, null);
-      for (const suggested of item.suggestedManagers) {
+      const forbiddenRootManagers = new Set(['apt', 'dnf', 'pacman', 'sudo']);
+      for (const item of withoutSudo.items) {
         assert.ok(
-          !forbiddenRootManagers.has(suggested),
-          `--no-sudo suggestedManagers for ${item.id} must not include "${suggested}"`
+          !forbiddenRootManagers.has(item.manager),
+          `--no-sudo must exclude root manager "${item.manager}" for ${item.id}`
         );
+        assert.equal(item.action, 'manual-required');
+        assert.equal(item.binary, null);
+        for (const suggested of item.suggestedManagers) {
+          assert.ok(
+            !forbiddenRootManagers.has(suggested),
+            `--no-sudo suggestedManagers for ${item.id} must not include "${suggested}"`
+          );
+        }
       }
-    }
 
-    // When non-root managers (brew/cargo/npm) coexist with apt/dnf/pacman, --no-sudo selects non-root
-    const mixedManagers = {
-      ...rootOnlyManagers,
-      brew: '/home/linuxbrew/.linuxbrew/bin/brew',
-      cargo: '/home/user/.cargo/bin/cargo',
-      npm: '/usr/local/bin/npm',
-    };
-    const mixedNoSudo = installer.buildInstallPlan({
-      platform: 'linux',
-      managers: mixedManagers,
-      noSudo: true,
-      isRoot: false,
-      skipDetectInstalled: true,
+      // When non-root managers (brew/cargo/npm) coexist with apt/dnf/pacman, --no-sudo selects non-root
+      const mixedManagers = {
+        ...rootOnlyManagers,
+        brew: '/home/linuxbrew/.linuxbrew/bin/brew',
+        cargo: '/home/user/.cargo/bin/cargo',
+        npm: '/usr/local/bin/npm',
+      };
+      const mixedNoSudo = installer.buildInstallPlan({
+        platform: 'linux',
+        env: soloEnv,
+        managers: mixedManagers,
+        noSudo: true,
+        isRoot: false,
+        skipDetectInstalled: true,
+      });
+      for (const item of mixedNoSudo.items) {
+        assert.equal(item.action, 'install');
+        assert.ok(
+          !forbiddenRootManagers.has(item.manager),
+          `Expected non-root manager for ${item.id}, got ${item.manager}`
+        );
+        assert.ok(!String(item.command || '').includes('sudo'));
+      }
     });
-    for (const item of mixedNoSudo.items) {
-      assert.equal(item.action, 'install');
-      assert.ok(
-        !forbiddenRootManagers.has(item.manager),
-        `Expected non-root manager for ${item.id}, got ${item.manager}`
-      );
-      assert.ok(!String(item.command || '').includes('sudo'));
-    }
   });
 
   it('CLI --dry-run --platform linux --no-sudo --json exits 0 and excludes apt/dnf/pacman/sudo', () => {
@@ -378,14 +393,18 @@ describe('static source audit of scripts/install-tools.js', () => {
       'scripts/install-tools.js MUST NOT hardcode Windows C:\\Users\\<name> paths'
     );
 
-    // Zero embedded secrets
+    // Zero embedded secrets and zero private rustygraphify references
     assert.equal(
       findSecret(src, 'full'),
       null,
       'scripts/install-tools.js MUST contain zero embedded secrets (INV-16)'
     );
+    assert.ok(
+      !/openasocket\/rustygraphify/i.test(src),
+      'scripts/install-tools.js MUST NOT reference private openasocket/rustygraphify'
+    );
 
-    // All 5 tools exist with recipes for darwin, linux, and win32
+    // All 6 tools exist with recipes for darwin, linux, and win32
     assert.deepEqual(Object.keys(installer.TOOL_CATALOG), EXPECTED_TOOL_IDS);
     for (const id of EXPECTED_TOOL_IDS) {
       const recipe = installer.TOOL_INSTALL_RECIPES[id];
@@ -431,6 +450,7 @@ describe('fail-closed CLI validation and tool/category filtering', () => {
   }
 
   it('filters by category, tool IDs, and intersection cleanly', () => {
+    assert.deepEqual(installer.selectTargetTools({ categories: ['graph'] }), ['crew-graph']);
     assert.deepEqual(installer.selectTargetTools({ categories: ['json'] }), ['jq']);
     assert.deepEqual(installer.selectTargetTools({ categories: ['svg'] }), ['svgo', 'resvg']);
     assert.deepEqual(installer.selectTargetTools({ categories: ['media'] }), ['ffmpeg', 'sharp']);
@@ -537,5 +557,284 @@ describe('fail-closed CLI validation and tool/category filtering', () => {
     assert.equal(report.results[0].status, 'failed');
     assert.equal(report.results[0].error, '[redacted-error-output]');
     assert.ok(!JSON.stringify(report).includes(syntheticPat));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. Option A: Standalone crew-graph Install & CrewFlashMob Ownership Deferral
+// ---------------------------------------------------------------------------
+
+function buildMinimalUstarTarGz(fileName, contentBuf) {
+  const header = Buffer.alloc(512, 0);
+  Buffer.from(fileName, 'utf8').copy(header, 0, 0, Math.min(fileName.length, 100));
+  Buffer.from('0000755\0', 'ascii').copy(header, 100);
+  Buffer.from('0000000\0', 'ascii').copy(header, 108);
+  Buffer.from('0000000\0', 'ascii').copy(header, 116);
+  const octalSize = contentBuf.length.toString(8).padStart(11, '0') + '\0';
+  Buffer.from(octalSize, 'ascii').copy(header, 124);
+  Buffer.from('00000000000\0', 'ascii').copy(header, 136);
+  header.fill(0x20, 148, 156);
+  header[156] = 0x30; // regular file '0'
+  Buffer.from('ustar\0', 'ascii').copy(header, 257);
+  Buffer.from('00', 'ascii').copy(header, 263);
+  let sum = 0;
+  for (let i = 0; i < 512; i += 1) sum += header[i];
+  Buffer.from(sum.toString(8).padStart(6, '0') + '\0 ', 'ascii').copy(header, 148);
+
+  const padLen = (512 - (contentBuf.length % 512)) % 512;
+  const tar = Buffer.concat([header, contentBuf, Buffer.alloc(padLen, 0), Buffer.alloc(1024, 0)]);
+  return zlib.gzipSync(tar);
+}
+
+function buildMinimalZip(fileName, contentBuf) {
+  const nameBuf = Buffer.from(fileName, 'utf8');
+  const compressed = zlib.deflateRawSync(contentBuf);
+
+  const localHeader = Buffer.alloc(30 + nameBuf.length);
+  localHeader.writeUInt32LE(0x04034b50, 0);
+  localHeader.writeUInt16LE(20, 4);
+  localHeader.writeUInt16LE(0, 6);
+  localHeader.writeUInt16LE(8, 8); // deflate
+  localHeader.writeUInt32LE(compressed.length, 18);
+  localHeader.writeUInt32LE(contentBuf.length, 22);
+  localHeader.writeUInt16LE(nameBuf.length, 26);
+  localHeader.writeUInt16LE(0, 28);
+  nameBuf.copy(localHeader, 30);
+
+  const cdOffset = localHeader.length + compressed.length;
+  const cdHeader = Buffer.alloc(46 + nameBuf.length);
+  cdHeader.writeUInt32LE(0x02014b50, 0);
+  cdHeader.writeUInt16LE(20, 4);
+  cdHeader.writeUInt16LE(20, 6);
+  cdHeader.writeUInt16LE(0, 8);
+  cdHeader.writeUInt16LE(8, 10);
+  cdHeader.writeUInt32LE(compressed.length, 20);
+  cdHeader.writeUInt32LE(contentBuf.length, 24);
+  cdHeader.writeUInt16LE(nameBuf.length, 28);
+  cdHeader.writeUInt32LE(0, 42); // local header offset
+  nameBuf.copy(cdHeader, 46);
+
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(cdHeader.length, 12);
+  eocd.writeUInt32LE(cdOffset, 16);
+
+  return Buffer.concat([localHeader, compressed, cdHeader, eocd]);
+}
+
+describe('Option A: crew-graph solo installer & CrewFlashMob ownership deferral', () => {
+  it('resolves SHA-256 GitHub Release primary and cargo openasocket/crew-graph.git fallback in solo mode', () => {
+    const ghPlan = installer.resolveInstallCommand('crew-graph', {
+      platform: 'darwin',
+      arch: 'arm64',
+      managers: {
+        'github-release': 'builtin:https-sha256',
+        cargo: '/opt/cargo/bin/cargo',
+      },
+    });
+    assert.equal(ghPlan.manager, 'github-release');
+    assert.match(ghPlan.display, /https:\/\/github\.com\/openasocket\/crew-graph\/releases\/latest\/download\/crew-graph-aarch64-apple-darwin\.tar\.gz/);
+
+    const cargoFallback = installer.resolveInstallCommand('crew-graph', {
+      platform: 'linux',
+      arch: 'x64',
+      managers: {
+        cargo: '/usr/local/cargo/bin/cargo',
+      },
+    });
+    assert.equal(cargoFallback.manager, 'cargo');
+    assert.deepEqual(cargoFallback.args, [
+      'install',
+      '--git',
+      'https://github.com/openasocket/crew-graph.git',
+      '--locked',
+      'crew-graph',
+    ]);
+  });
+
+  it('downloads, SHA-256 verifies, and extracts crew-graph from .tar.gz and .zip archives while rejecting tampered hashes, untrusted hosts, and symlinks', async () => {
+    await withTempDir(async (dir) => {
+      const fakeBin = Buffer.from('#!/bin/sh\necho crew-graph-ok\n', 'utf8');
+      const tarGz = buildMinimalUstarTarGz('crew-graph', fakeBin);
+      const shaTarGz = crypto.createHash('sha256').update(tarGz).digest('hex');
+      const assetTar = 'crew-graph-aarch64-apple-darwin.tar.gz';
+
+      const installDir = path.join(dir, 'bin');
+      const res = await installer.installCrewGraphFromRelease({
+        platform: 'darwin',
+        arch: 'arm64',
+        installDir,
+        fetchBufferFn: async (url) => {
+          if (url.endsWith('/SHA256SUMS.txt')) {
+            return Buffer.from(`${shaTarGz}  ${assetTar}\n`, 'utf8');
+          }
+          if (url.endsWith(`/${assetTar}`)) {
+            return tarGz;
+          }
+          throw new Error(`Unexpected URL: ${url}`);
+        },
+      });
+      assert.equal(res.ok, true);
+      assert.equal(res.sha256, shaTarGz);
+      assert.deepEqual(fs.readFileSync(path.join(installDir, 'crew-graph')), fakeBin);
+
+      // Windows .zip extraction & verification
+      const fakeExe = Buffer.from('MZ-fake-crew-graph-exe', 'utf8');
+      const zipBuf = buildMinimalZip('crew-graph.exe', fakeExe);
+      const shaZip = crypto.createHash('sha256').update(zipBuf).digest('hex');
+      const assetZip = 'crew-graph-x86_64-pc-windows-msvc.zip';
+      const winDir = path.join(dir, 'win-bin');
+      const winRes = await installer.installCrewGraphFromRelease({
+        platform: 'win32',
+        arch: 'x64',
+        installDir: winDir,
+        fetchBufferFn: async (url) => {
+          if (url.endsWith('/SHA256SUMS.txt')) return Buffer.from(`${shaZip} *${assetZip}\n`, 'utf8');
+          if (url.endsWith(`/${assetZip}`)) return zipBuf;
+          throw new Error(`Unexpected URL: ${url}`);
+        },
+      });
+      assert.equal(winRes.ok, true);
+      assert.deepEqual(fs.readFileSync(path.join(winDir, 'crew-graph.exe')), fakeExe);
+
+      // Tampered archive MUST fail closed on SHA-256 mismatch
+      const badDir = path.join(dir, 'bad-bin');
+      await assert.rejects(
+        () =>
+          installer.installCrewGraphFromRelease({
+            platform: 'darwin',
+            arch: 'arm64',
+            installDir: badDir,
+            fetchBufferFn: async (url) => {
+              if (url.endsWith('/SHA256SUMS.txt')) return Buffer.from(`${'0'.repeat(64)}  ${assetTar}\n`, 'utf8');
+              return tarGz;
+            },
+          }),
+        /SHA-256 mismatch/i
+      );
+      assert.equal(fs.existsSync(path.join(badDir, 'crew-graph')), false);
+
+      // Untrusted release host MUST fail closed
+      assert.throws(() => installer.assertAllowedReleaseUrl('https://evil.example.com/crew-graph.tar.gz'), /untrusted release host/i);
+      assert.throws(() => installer.assertAllowedReleaseUrl('http://github.com/openasocket/crew-graph'), /non-HTTPS/i);
+
+      // Symlinked install directory MUST fail closed
+      if (process.platform !== 'win32') {
+        const realOutside = path.join(dir, 'outside');
+        fs.mkdirSync(realOutside, { recursive: true });
+        const symBinDir = path.join(dir, 'sym-bin');
+        fs.symlinkSync(realOutside, symBinDir);
+        await assert.rejects(
+          () =>
+            installer.installCrewGraphFromRelease({
+              platform: 'darwin',
+              arch: 'arm64',
+              installDir: symBinDir,
+              fetchBufferFn: async () => Buffer.alloc(0),
+            }),
+          /symlink/i
+        );
+      }
+    });
+  });
+
+  it('defers crew-graph cleanly when $CREW_CONFIG_DIR/graph-owner.json is owned by crew-flashmob, while still honoring explicit --tools crew-graph and solo mode', () => {
+    withTempDir((dir) => {
+      const crewDir = path.join(dir, 'crew-config');
+      fs.mkdirSync(crewDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(crewDir, 'graph-owner.json'),
+        JSON.stringify({
+          schemaVersion: 1,
+          owner: 'crew-flashmob',
+          version: '0.5.0',
+          binary: 'crew-graph',
+          storePath: '.crew/graph.json',
+        }) + '\n',
+        'utf8'
+      );
+
+      const flashmobEnv = {
+        HOME: dir,
+        CREW_CONFIG_DIR: crewDir,
+        PATH: '',
+      };
+
+      // Default category/all install defers crew-graph cleanly without spawning or downloading
+      const defaultPlan = installer.buildInstallPlan({
+        platform: 'darwin',
+        arch: 'arm64',
+        env: flashmobEnv,
+        categories: ['graph'],
+        managers: { 'github-release': 'builtin:https-sha256', cargo: '/usr/local/bin/cargo' },
+        skipDetectInstalled: true,
+      });
+      assert.equal(defaultPlan.ownedByFlashmob, true);
+      assert.equal(defaultPlan.graphOwner, 'crew-flashmob');
+      assert.equal(defaultPlan.delegatedToOwner, 1);
+      assert.equal(defaultPlan.items[0].id, 'crew-graph');
+      assert.equal(defaultPlan.items[0].action, 'delegated-owner');
+      assert.equal(defaultPlan.items[0].delegatedOwner, 'crew-flashmob');
+      assert.match(defaultPlan.items[0].note, /crew-flashmob/i);
+
+      let called = 0;
+      const execReport = installer.executeInstallPlan(defaultPlan, {
+        dryRun: false,
+        spawnFn: () => {
+          called += 1;
+          return { status: 0 };
+        },
+        downloadReleaseFn: () => {
+          called += 1;
+          return { status: 0 };
+        },
+      });
+      assert.equal(called, 0, 'Delegated crew-graph must never spawn or download');
+      assert.equal(execReport.summary.delegatedToOwner, 1);
+      assert.equal(execReport.results[0].status, 'delegated-owner');
+      assert.equal(execReport.results[0].ok, true);
+
+      // Explicit --tools crew-graph still resolves install command cleanly when user asks explicitly
+      const explicitPlan = installer.buildInstallPlan({
+        platform: 'darwin',
+        arch: 'arm64',
+        env: flashmobEnv,
+        tools: ['crew-graph'],
+        managers: { 'github-release': 'builtin:https-sha256', cargo: '/usr/local/bin/cargo' },
+        skipDetectInstalled: true,
+      });
+      assert.equal(explicitPlan.items[0].action, 'install');
+      assert.equal(explicitPlan.items[0].manager, 'github-release');
+      assert.equal(explicitPlan.items[0].delegatedOwner, 'crew-flashmob');
+      assert.match(explicitPlan.items[0].note, /owned by crew-flashmob/i);
+
+      // Removing graph-owner.json restores solo persona mode cleanly
+      fs.unlinkSync(path.join(crewDir, 'graph-owner.json'));
+      const soloPlan = installer.buildInstallPlan({
+        platform: 'darwin',
+        arch: 'arm64',
+        env: flashmobEnv,
+        categories: ['graph'],
+        managers: { 'github-release': 'builtin:https-sha256', cargo: '/usr/local/bin/cargo' },
+        skipDetectInstalled: true,
+      });
+      assert.equal(soloPlan.ownedByFlashmob, false);
+      assert.equal(soloPlan.items[0].action, 'install');
+      assert.equal(soloPlan.items[0].manager, 'github-release');
+
+      const downloadCalls = [];
+      const soloReport = installer.executeInstallPlan(soloPlan, {
+        dryRun: false,
+        downloadReleaseFn: (item) => {
+          downloadCalls.push(item.id);
+          return { status: 0, stdout: 'ok', stderr: '' };
+        },
+      });
+      assert.deepEqual(downloadCalls, ['crew-graph']);
+      assert.equal(soloReport.summary.installed, 1);
+      assert.equal(soloReport.results[0].status, 'installed');
+    });
   });
 });

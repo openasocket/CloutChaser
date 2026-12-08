@@ -72,7 +72,7 @@ CloutChaser/
 │   ├── cursor-hooks.json            # Cursor v1 hooks (sessionStart, subagentStart, beforeSubmitPrompt, preToolUse -> cursor-adapter.js)
 │   ├── cursor-adapter.js            # Shell-free Cursor v1 stdin/stdout bridge (fail-closed exit code 2 on PreToolUse deny)
 │   ├── activation.js                # Standalone silent-standby default, one-shot, /<persona> on, and /crew on lazy activation coordinator
-│   ├── tooling.js                   # Tri-state SlopTimize (`st`) & RustyGraphify graph-navigation policy & lazy prompt loader
+│   ├── tooling.js                   # Tri-state SlopTimize (`st`) & CrewGraph (`crew-graph`) graph-navigation policy, FlashMob ownership handoff & lazy prompt loader
 │   ├── lib.js                       # Levels, persona (victoria|victor), sha256 per-session state, $CREW_CONFIG_DIR, telemetry
 │   ├── ensemble.js                  # Canon §4.5 dynamic registry discovery, 13-persona CREW_PIPELINE_ORDER, Layer 2 detectHarness & leader election
 │   ├── ledger.js                    # .cloutchaser.json store, Trust Ladder, Crisis Breaker, RT-GATE-01 censorship, 3 wire envelopes, inbox
@@ -106,7 +106,7 @@ CloutChaser/
     ├── assets-xml.test.js           # Vendored SVG XML well-formedness, escaping & asset-generator symlink security tests
     ├── cursor.test.js               # Cursor manifests, lazy .mdc rule, cursor-adapter.js & cursor-sync.js tests
     ├── fs-safe.test.js              # lib/fs-safe.js symlink rejection, bounded reads, atomic writes & safe tree copy tests
-    ├── graph-navigation.test.js     # SlopTimize & RustyGraphify tooling policy, lazy-load & prompt bloat guardrail tests
+    ├── graph-navigation.test.js     # SlopTimize & CrewGraph (`crew-graph`) tooling policy, FlashMob ownership deferral, lazy-load & prompt bloat guardrail tests
     ├── harness-targeting.test.js    # crew-persona.json installerTargets & --harness/--harnesses selective targeting tests
     ├── hooks-fs-hardening.test.js   # Hook filesystem, symlink, oversized-file & atomic-write hardening tests
     ├── hooks.test.js                # Unit & hostile tests for lib, ensemble, ledger, guard, prompt, session/subagent hooks

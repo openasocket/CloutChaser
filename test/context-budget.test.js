@@ -51,6 +51,7 @@ const REPO_SCAN_SKIP_DIRS = new Set([
   '.agents',
   '.claude',
   '.grok',
+  '.propellerhead-graph',
   'rustygraphify-out',
   'assets',
   'test',

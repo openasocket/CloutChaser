@@ -2260,7 +2260,7 @@ function formatCliHelp() {
     '  --mirror-skills                       Also mirror standalone skills/* dirs into harness ~/.<harness>/skills/ (default: off, prunes duplicates)',
     '  --sloptimize[=auto|enabled|disabled]  Configure SlopTimize (`st`) mode (default: CREW_SLOPTIMIZE_MODE or auto)',
     '  --no-sloptimize                       Disable SlopTimize (`st`) prefixing and prompt lazy-load',
-    '  --graph-nav[=auto|enabled|disabled]   Configure RustyGraphify graph-nav mode (default: CREW_GRAPH_NAVIGATION_MODE or auto)',
+    '  --graph-nav[=auto|enabled|disabled]   Configure CrewGraph (`crew-graph`) graph-nav mode (default: CREW_GRAPH_NAVIGATION_MODE or auto)',
     '  --no-graph-nav                        Disable graph-navigation lazy-load',
     '  --antigravity-mode=<skills|agents>    Configure Antigravity plugin mode (default: CREW_ANTIGRAVITY_MODE or skills)',
     '  --antigravity-skills                  Use Antigravity 1x skills mode (alias for --antigravity-mode=skills)',
