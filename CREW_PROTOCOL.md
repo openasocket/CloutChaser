@@ -244,7 +244,7 @@ Emitted when coordinating verified launch campaigns, voice canon updates, or cri
 
 ```text
 [CREW-SYNC id=SYNC-CC-01 from=cloutchaser to=storyteller,measureup,userchamp kind=handoff vv=6.0]
-Topic: v0.2.1 Launch Thread Staged (X + Bluesky) & Community FAQ Sync
+Topic: v0.2.2 Launch Thread Staged (X + Bluesky) & Community FAQ Sync
 Impact: Native platform drafts staged at Step 1 (Draft-Only) with attribution tags ready for MeasureUp and safe-topic FAQ pointers aligned with UserChamp.
 Action: Confirm proof metrics in .storyteller.json and verify UTM/cohort tracking in .measureup.json before PublishPublic confirmation.
 ```
