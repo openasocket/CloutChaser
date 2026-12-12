@@ -36,6 +36,9 @@ const {
   selectMemoriesForTurn,
   formatMemoryContext,
 } = require('../../hooks/memory.js');
+const {
+  maybeSpawnBackgroundUpdateCheck,
+} = require('../../lib/auto-update.js');
 
 export const DEFAULT_OPENCODE_MEMORY_TOKENS = 2000;
 
@@ -156,6 +159,11 @@ export default {
   id: 'cloutchaser',
 
   async setup(hostCtx) {
+    try {
+      maybeSpawnBackgroundUpdateCheck({ harness: 'opencode', env: process.env });
+    } catch {
+      // Non-blocking solo-mode daily auto-update check
+    }
     const skills = loadBundledSkills();
     if (hostCtx?.skill?.transform) {
       await hostCtx.skill.transform((registry) => {

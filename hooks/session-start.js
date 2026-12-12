@@ -24,6 +24,7 @@ const {
 const { readLedger, formatLedgerContext } = require('./ledger');
 const { selectMemoriesForTurn, formatMemoryContext, MAX_INJECTION_TOKENS } = require('./memory');
 const { resolveRuntimeTooling, formatToolingContext } = require('./tooling');
+const { maybeSpawnBackgroundUpdateCheck } = require('../lib/auto-update');
 
 const DEFAULT_SESSION_MEMORY_TOKENS = 2000;
 
@@ -116,11 +117,27 @@ function buildSessionContext(cwd = process.cwd(), level = 'full', env = process.
   };
 }
 
-module.exports = { buildSessionContext };
+function triggerSoloAutoUpdateCheck(input = {}, env = process.env, options = {}) {
+  try {
+    const harness = input && typeof input.harness === 'string' ? input.harness : null;
+    return maybeSpawnBackgroundUpdateCheck({
+      env,
+      harness,
+      ...options,
+    });
+  } catch {
+    return { spawned: false, reason: 'error' };
+  }
+}
+
+module.exports = { buildSessionContext, triggerSoloAutoUpdateCheck };
 
 if (require.main === module) {
   (async () => {
     const input = await readInput();
+    // Non-blocking (<1 ms fast-path, 0 stdout bytes) solo-mode daily auto-update check;
+    // defers automatically to CrewFlashMob when installed with persona updates enabled.
+    triggerSoloAutoUpdateCheck(input, process.env);
     const sessionId = input.session_id || input.sessionId || '';
     const cwd = input.cwd || process.cwd();
     const sDir = typeof stateDir === 'function' ? stateDir(process.env) : null;

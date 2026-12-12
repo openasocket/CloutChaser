@@ -26,7 +26,7 @@
   <img src="https://img.shields.io/badge/safety-Draft--Only%20%2B%20Crisis%20Breaker-10b981?style=flat-square&labelColor=0b0e1a&color=10b981" alt="Draft-Only Default and Crisis Breaker">
   <img src="https://img.shields.io/badge/harnesses-9%20Harnesses-38bdf8?style=flat-square&labelColor=0b0e1a&color=38bdf8" alt="9 Harnesses">
   <img src="https://img.shields.io/badge/node-%3E%3D%2018-f59e0b?style=flat-square&labelColor=0b0e1a&color=f59e0b" alt="Node >= 18">
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/version-v0.2.3%20%C2%B7%20AGPL--3.0-6366f1?style=flat-square&labelColor=0b0e1a&color=6366f1" alt="v0.2.3 AGPL-3.0-only"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/version-v0.2.4%20%C2%B7%20AGPL--3.0-6366f1?style=flat-square&labelColor=0b0e1a&color=6366f1" alt="v0.2.4 AGPL-3.0-only"></a>
 </p>
 
 <p align="center">
@@ -382,6 +382,9 @@ npm run assets
 
 # Hermetic installer dry-run smoke test
 node scripts/install-all.js --dry-run --no-pull --json
+
+# Check solo-mode 24-hour auto-update status (defers to CrewFlashMob when installed)
+node scripts/auto-update.js status --json
 ```
 
 **CI Matrix ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Runs `npm test` and the installer `--dry-run --no-pull --json` smoke test across **Ubuntu, macOS, and Windows × Node 20 & 22**, plus **Ubuntu × Node 18**, with least-privilege `permissions: { contents: read }`.
@@ -393,6 +396,7 @@ node scripts/install-all.js --dry-run --no-pull --json
 - **RT-GATE-10 Shell-Free Execution (`scripts/install-all.js`):** Unconditional `shell: false`, scrubbed child environments, and directory-contained `.cmd` shim resolution directly to `process.execPath` (rejecting shell metacharacters and opaque `.bat`/`.cmd` shims fail-closed).
 - **Immutable & Single-Owner Store Boundaries:** Fail-closed write/delete protection on `.ai-audit/**`, `.crew.json`, and all core + dynamically discovered Canon §4.5 sibling `.<id>.json` stores; strict `< 4096B` LF-only validation on `.rainmaker-inbox.jsonl`.
 - **Bounded Context Injection:** `.cloutchaser.json` digest hard-capped at `<= 800` tokens (`3,200` chars) and `$CREW_CONFIG_DIR` memory slice hard-capped at `<= 2,500` tokens—zero raw JSON store dumps.
+- **Solo-Mode Daily Auto-Update (`lib/auto-update.js` + `scripts/auto-update.js`):** When installed standalone without CrewFlashMob, checks GitHub Releases (`https://api.github.com/repos/openasocket/CloutChaser/releases/latest`, HTTPS-only, 5s timeout, `<= 256 KiB` cap) once every 24 hours (`1..168h` configurable, `0o600` atomic state in `$CREW_CONFIG_DIR/auto-update/cloutchaser.json`, exclusive `wx` lockfile with 5m stale guard) via a non-blocking `<1 ms`, 0-stdout-byte SessionStart trigger in CLI harnesses. Automatically defers (`deferred_to_flashmob`) when CrewFlashMob is installed with persona updates enabled, never overwrites dirty local git worktrees (`update_available`), and hard-blocks in Crew Desktop (`CREW_APP=1`), test context, and `CREW_ENCLAVE=1` / `CREW_NO_NETWORK=1` / `CREW_AUTO_UPDATE=0`.
 
 ---
 

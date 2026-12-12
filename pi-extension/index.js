@@ -35,6 +35,9 @@ const {
   parseCommand,
   handleSubcommand,
 } = require('../hooks/prompt.js');
+const {
+  maybeSpawnBackgroundUpdateCheck,
+} = require('../lib/auto-update.js');
 
 export const DEFAULT_PI_MEMORY_TOKENS = 2000;
 
@@ -371,6 +374,11 @@ export default function registerCloutchaserPi(host) {
   });
 
   host.on('session_start', async (_evt, ctx) => {
+    try {
+      maybeSpawnBackgroundUpdateCheck({ harness: 'pi', env: process.env });
+    } catch {
+      // Non-blocking solo-mode daily auto-update check
+    }
     activeLevel = defaultLevel();
     renderStatusStrip(ctx);
   });

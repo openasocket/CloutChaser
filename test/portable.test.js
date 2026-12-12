@@ -57,7 +57,7 @@ describe('9-Harness Manifest Parity & Shared Pitch', () => {
 
     const pkg = readJson('package.json');
     assert.equal(pkg.name, 'cloutchaser');
-    assert.equal(pkg.version, '0.2.3');
+    assert.equal(pkg.version, '0.2.4');
     assert.equal(pkg.pi, './pi-extension/index.js');
     assert.equal(pkg.scripts.test, 'node --test');
 
@@ -205,6 +205,7 @@ describe('Full Repository Layout & Vendored Visual Brand Assets', () => {
       '.grok-plugin/marketplace.json',
       '.opencode/plugins/cloutchaser.mjs',
       'lib/fs-safe.js',
+      'lib/auto-update.js',
       'pi-extension/package.json',
       'pi-extension/index.js',
       'agents/cloutchaser.md',
@@ -230,6 +231,7 @@ describe('Full Repository Layout & Vendored Visual Brand Assets', () => {
       'hooks/prompt.js',
       'hooks/session-start.js',
       'hooks/subagent-start.js',
+      'scripts/auto-update.js',
       'scripts/build-assets.mjs',
       'scripts/install-all.js',
     ];
@@ -482,7 +484,7 @@ describe('Hermetic scripts/install-all.js Security, TOML Merge & Cache Pruning',
 
     const report = installer.syncAllHarnesses({ dryRun: true, env: sb.env });
     assert.equal(report.dryRun, true);
-    assert.equal(report.version, '0.2.3');
+    assert.equal(report.version, '0.2.4');
     assert.equal(report.results.length, 9);
 
     const claudeRes = report.results.find((r) => r.harness === 'Claude Code');
@@ -684,18 +686,18 @@ describe('Hermetic scripts/install-all.js Security, TOML Merge & Cache Pruning',
 
     const report = installer.syncAllHarnesses({ dryRun: false, autoPull: false, env: sb.env });
     assert.equal(report.dryRun, false);
-    assert.equal(report.version, '0.2.3');
+    assert.equal(report.version, '0.2.4');
 
     // Superseded directories pruned, active version copied cleanly
     assert.equal(fs.existsSync(claudeOld), false);
     assert.equal(
-      fs.existsSync(path.join(sb.home, '.claude', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.2.3', 'AGENTS.md')),
+      fs.existsSync(path.join(sb.home, '.claude', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.2.4', 'AGENTS.md')),
       true
     );
     assert.equal(fs.existsSync(codexOld), false);
     assert.equal(fs.existsSync(codexTemp), false);
     assert.equal(
-      fs.existsSync(path.join(sb.home, '.codex', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.2.3', 'AGENTS.md')),
+      fs.existsSync(path.join(sb.home, '.codex', 'plugins', 'cache', 'cloutchaser', 'cloutchaser', '0.2.4', 'AGENTS.md')),
       true
     );
     const grokToml = fs.readFileSync(path.join(grokRoot, 'config.toml'), 'utf8');

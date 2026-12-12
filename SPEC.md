@@ -28,7 +28,7 @@ CloutChaser/
 ├── LICENSE                          # GNU AGPL-3.0-only License
 ├── crew-persona.json                # Canon §4.5 self-describing persona manifest (id, pipelinePriority, storeFile, installerTargets)
 ├── .cloutchaser.json                # Sanitized single-owner repo-local CloutChaser store (shared: true by default)
-├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.2.3")
+├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.2.4")
 ├── plugin.json                      # Root plugin manifest ("skills": "./skills", "agents": "./agents", NO hooks key)
 ├── gemini-extension.json            # Gemini CLI extension manifest (contextFileName: "AGENTS.md")
 ├── favicon.ico                      # Root multi-resolution ICO (16/32/48/64/128/256px)
@@ -66,7 +66,8 @@ CloutChaser/
 │   ├── cloutchaser-memory/{SKILL.md,agents/openai.yaml} # Unified $CREW_CONFIG_DIR 3-Tier Memory Inspector (inspect|list|pin|unpin|edit|forget|reset)
 │   └── cloutchaser-gain/{SKILL.md,agents/openai.yaml}   # Local voice, safety, guard, memory/GRPO, read-only VIBES & Crew Spark telemetry
 ├── lib/
-│   └── fs-safe.js                   # Fail-closed lstatSync symlink checks, O_NOFOLLOW bounded reads, atomic writes & safe tree copy
+│   ├── fs-safe.js                   # Fail-closed lstatSync symlink checks, O_NOFOLLOW bounded reads, atomic writes & safe tree copy
+│   └── auto-update.js               # Solo-mode 24h CLI auto-updater (defers to CrewFlashMob, 0o600 atomic state, wx lock, hardened git/HTTPS)
 ├── hooks/
 │   ├── claude-hooks.json            # SessionStart, SubagentStart, UserPromptSubmit, PreToolUse (10s timeouts; no hooks/hooks.json)
 │   ├── cursor-hooks.json            # Cursor v1 hooks (sessionStart, subagentStart, beforeSubmitPrompt, preToolUse -> cursor-adapter.js)

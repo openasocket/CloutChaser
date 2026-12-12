@@ -1,6 +1,6 @@
 {
   "name": "cloutchaser",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "description": "Founder-voiced, platform-native social publishing and community management that kills AI-slop, shields live external-human boundaries, and defaults to Draft-Only safety.",
   "license": "AGPL-3.0-only",
@@ -33,6 +33,7 @@
     "pi-extension/",
     "rules/",
     "scripts/antigravity-mode.js",
+    "scripts/auto-update.js",
     "scripts/codex-config.js",
     "scripts/cursor-sync.js",
     "scripts/install-all.js",
@@ -49,6 +50,8 @@
     "assets": "node scripts/build-assets.mjs",
     "social:guard": "node engine/social-guard.js",
     "check:tools": "node scripts/install-tools.js --check",
-    "install:tools": "node scripts/install-tools.js"
+    "install:tools": "node scripts/install-tools.js",
+    "update:status": "node scripts/auto-update.js status",
+    "update:check": "node scripts/auto-update.js check"
   }
 }
