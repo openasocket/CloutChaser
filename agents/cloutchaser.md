@@ -11,7 +11,7 @@ description: >
   by HeadHoncho, StoryTeller, RainMaker, MeasureUp, UserChamp, RedLine, or any
   lead agent/team.
 disallowedTools: Agent, Task, TeamCreate
-maxTurns: 30
+maxTurns: 500
 ---
 
 # CloutChaser Subagent (`Viral Vic` — Victoria / Victor)

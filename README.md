@@ -26,7 +26,7 @@
   <img src="https://img.shields.io/badge/safety-Draft--Only%20%2B%20Crisis%20Breaker-10b981?style=flat-square&labelColor=0b0e1a&color=10b981" alt="Draft-Only Default and Crisis Breaker">
   <img src="https://img.shields.io/badge/harnesses-9%20Harnesses-38bdf8?style=flat-square&labelColor=0b0e1a&color=38bdf8" alt="9 Harnesses">
   <img src="https://img.shields.io/badge/node-%3E%3D%2018-f59e0b?style=flat-square&labelColor=0b0e1a&color=f59e0b" alt="Node >= 18">
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/version-v0.2.2%20%C2%B7%20AGPL--3.0-6366f1?style=flat-square&labelColor=0b0e1a&color=6366f1" alt="v0.2.2 AGPL-3.0-only"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/version-v0.2.3%20%C2%B7%20AGPL--3.0-6366f1?style=flat-square&labelColor=0b0e1a&color=6366f1" alt="v0.2.3 AGPL-3.0-only"></a>
 </p>
 
 <p align="center">
@@ -153,8 +153,8 @@ Automated sweeps, release-to-draft triggers, and cross-team launch syncs run via
 | **Branch Skill** | `/cloutchaser-crisis` | [`skills/cloutchaser-crisis/SKILL.md`](skills/cloutchaser-crisis/SKILL.md) | Crisis Circuit Breaker trip/hold/escalation (`[CREW-PUSHBACK severity=hard-block]` → `HeadHoncho` / Human) and calm factual holding drafts. |
 | **Inspector Skill** | `/cloutchaser-memory` | [`skills/cloutchaser-memory/SKILL.md`](skills/cloutchaser-memory/SKILL.md) | 3-Tier Memory Inspector (`inspect` · `list` · `pin` · `unpin` · `edit` · `forget` · `reset`) + Compartment Wall & GRPO audit. |
 | **Telemetry Skill** | `/cloutchaser-gain` | [`skills/cloutchaser-gain/SKILL.md`](skills/cloutchaser-gain/SKILL.md) | Local guard block counts, draft queue, memory buckets, read-only `.ai-audit/` VIBES, and Spark status. |
-| **Subagent (Writer)** | `cloutchaser` | [`agents/cloutchaser.md`](agents/cloutchaser.md) | Full Viral Vic operator with write tools (guarded by `hooks/guard.js`). |
-| **Subagent (Reviewer)** | `cloutchaser-reviewer` | [`agents/cloutchaser-reviewer.md`](agents/cloutchaser-reviewer.md) | Read-only Voice, Feed & Publish-Safety auditor (zero writes). |
+| **Subagent (Writer)** | `cloutchaser` | [`agents/cloutchaser.md`](agents/cloutchaser.md) | Full Viral Vic operator with write tools (guarded by `hooks/guard.js`, `maxTurns: 500`). |
+| **Subagent (Reviewer)** | `cloutchaser-reviewer` | [`agents/cloutchaser-reviewer.md`](agents/cloutchaser-reviewer.md) | Read-only Voice, Feed & Publish-Safety auditor (zero writes, `maxTurns: 500`). |
 
 ### Scrutiny Levels & Modes
 

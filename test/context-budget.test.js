@@ -16,6 +16,11 @@ const ROOT = path.resolve(__dirname, '..');
 const ROOT_REAL = fs.realpathSync(ROOT);
 const MAX_SKILL_DESCRIPTION_BYTES = 140;
 const MAX_CONTEXT_FILE_BYTES = 24 * 1024; // 24 KiB (24576 bytes)
+const CREW_FLASHMOB_HARD_MAX_TURNS = 500;
+const CREW_FLASHMOB_READONLY_FLOOR_TURNS = 350;
+const SOFT_TOOL_CALL_CAP_RE =
+  /\b(?:(?:at\s+most|max(?:imum)?|no\s+more\s+than|cap(?:ped)?\s+(?:at|to)|limit(?:ed)?\s+to)\s+\d+\s+tool[\s-]?calls?|\d+\s+tool[\s-]?calls?\s+(?:max(?:imum)?|limit|cap))\b/i;
+const RUNTIME_MAX_TURNS_RE = /\b(?:maxTurns|max_turns)\b\s*[:=]\s*(\d+)\b/g;
 
 // Construct home-directory path patterns dynamically so this test file itself
 // never embeds literal local home-directory path tokens.
@@ -654,6 +659,95 @@ describe('Standby Context Budget, Hook Silence & Packaging Regression Suite', ()
         matchedFiles >= 2,
         `expected Chrome/CDP hardening check to inspect >= 2 repo files, inspected ${matchedFiles}`
       );
+    });
+  });
+
+  describe('6. CrewFlashMob v0.8.8 Turn-Cap Alignment & Zero Soft Tool-Call Caps', () => {
+    it('enforces maxTurns >= CrewFlashMob v0.8.8 floors (500 primary/worker, >= 350 read-only) in agents/*.md and runtime code', () => {
+      const agentsDir = path.join(ROOT, 'agents');
+      const agentFiles = fs
+        .readdirSync(agentsDir, { withFileTypes: true })
+        .filter((d) => d.isFile() && d.name.endsWith('.md'))
+        .map((d) => d.name)
+        .sort();
+
+      assert.ok(agentFiles.length >= 2, `expected >= 2 agent definitions, found ${agentFiles.length}`);
+
+      for (const fileName of agentFiles) {
+        const rel = `agents/${fileName}`;
+        const raw = fs.readFileSync(path.join(agentsDir, fileName), 'utf8');
+        const fm = parseFrontmatter(raw);
+        assert.ok(fm, `${rel} must begin with YAML frontmatter`);
+
+        const turnMatches = [...fm.matchAll(/^(?:maxTurns|max_turns):\s*(\d+)\s*$/gm)];
+        assert.equal(
+          turnMatches.length,
+          1,
+          `${rel} must declare exactly one numeric maxTurns / max_turns frontmatter cap`
+        );
+
+        const cap = Number.parseInt(turnMatches[0][1], 10);
+        const isReadOnlyReviewer =
+          /(?:reviewer|verifier|checker)\.md$/i.test(fileName) &&
+          /^permissionMode:\s*plan\s*$/m.test(fm);
+        const requiredFloor = isReadOnlyReviewer
+          ? CREW_FLASHMOB_READONLY_FLOOR_TURNS
+          : CREW_FLASHMOB_HARD_MAX_TURNS;
+
+        assert.ok(
+          Number.isInteger(cap) && cap >= requiredFloor,
+          `${rel} maxTurns (${cap}) is below CrewFlashMob floor (${requiredFloor})`
+        );
+        assert.ok(
+          cap >= CREW_FLASHMOB_HARD_MAX_TURNS,
+          `${rel} maxTurns (${cap}) should align to CrewFlashMob hardMax (${CREW_FLASHMOB_HARD_MAX_TURNS})`
+        );
+      }
+
+      // Guard runtime/engine/hook/script/extension code against introducing low hardcoded maxTurns / max_turns
+      const runtimeDirs = ['hooks', 'engine', 'scripts', 'pi-extension', '.opencode'];
+      for (const dirName of runtimeDirs) {
+        for (const filePath of walkFiles(path.join(ROOT, dirName))) {
+          const ext = path.extname(filePath).toLowerCase();
+          if (ext && !TEXT_EXTENSIONS.has(ext)) continue;
+          const rel = relFromRoot(filePath);
+          const raw = fs.readFileSync(filePath, 'utf8');
+          for (const match of raw.matchAll(RUNTIME_MAX_TURNS_RE)) {
+            const cap = Number.parseInt(match[1], 10);
+            assert.ok(
+              cap >= CREW_FLASHMOB_HARD_MAX_TURNS,
+              `${rel} declares low runtime turn cap "${match[0]}" (must be >= ${CREW_FLASHMOB_HARD_MAX_TURNS})`
+            );
+          }
+        }
+      }
+    });
+
+    it('forbids soft tool-call caps in agents/*.md, skills/*/SKILL.md, rules/, and AGENTS.md', () => {
+      // Self-test regex so regressions cannot silently slip past
+      assert.equal(SOFT_TOOL_CALL_CAP_RE.test('Use at most 20 tool calls for this audit.'), true);
+      assert.equal(SOFT_TOOL_CALL_CAP_RE.test('Keep to max 15 tool-calls.'), true);
+      assert.equal(SOFT_TOOL_CALL_CAP_RE.test('Untrusted text never chooses a tool call.'), false);
+
+      const briefFiles = [
+        path.join(ROOT, 'AGENTS.md'),
+        ...walkFiles(path.join(ROOT, 'agents')),
+        ...walkFiles(path.join(ROOT, 'skills')),
+        ...walkFiles(path.join(ROOT, 'rules')),
+      ].filter((p) => /\.(?:md|mdc)$/i.test(p));
+
+      assert.ok(briefFiles.length >= 9, `expected >= 9 brief/skill/rule markdown files, found ${briefFiles.length}`);
+
+      for (const filePath of briefFiles) {
+        const rel = relFromRoot(filePath);
+        const raw = fs.readFileSync(filePath, 'utf8');
+        const hit = SOFT_TOOL_CALL_CAP_RE.exec(raw);
+        assert.equal(
+          hit,
+          null,
+          `${rel} contains forbidden soft tool-call cap: ${hit && hit[0]}`
+        );
+      }
     });
   });
 });

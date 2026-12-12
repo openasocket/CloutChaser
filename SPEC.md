@@ -28,7 +28,7 @@ CloutChaser/
 ├── LICENSE                          # GNU AGPL-3.0-only License
 ├── crew-persona.json                # Canon §4.5 self-describing persona manifest (id, pipelinePriority, storeFile, installerTargets)
 ├── .cloutchaser.json                # Sanitized single-owner repo-local CloutChaser store (shared: true by default)
-├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.2.2")
+├── package.json                     # Zero-dependency Node >=18 package ("name": "cloutchaser", "version": "0.2.3")
 ├── plugin.json                      # Root plugin manifest ("skills": "./skills", "agents": "./agents", NO hooks key)
 ├── gemini-extension.json            # Gemini CLI extension manifest (contextFileName: "AGENTS.md")
 ├── favicon.ico                      # Root multi-resolution ICO (16/32/48/64/128/256px)
@@ -56,8 +56,8 @@ CloutChaser/
 │   ├── package.json                 # {"type": "module"}
 │   └── index.js                     # Pi / Oh My Pi live TUI status bar, 9 slash commands & turn-by-turn bounded injection
 ├── agents/
-│   ├── cloutchaser.md               # Full Viral Vic (Victoria / Victor) native subagent
-│   └── cloutchaser-reviewer.md      # Read-only Voice, Feed & Safety Auditor subagent
+│   ├── cloutchaser.md               # Full Viral Vic (Victoria / Victor) native subagent (maxTurns: 500)
+│   └── cloutchaser-reviewer.md      # Read-only Voice, Feed & Safety Auditor subagent (maxTurns: 500)
 ├── skills/                          # Each skill declares `disable-model-invocation: true` in SKILL.md + `agents/openai.yaml` (`allow_implicit_invocation: false`)
 │   ├── cloutchaser/{SKILL.md,agents/openai.yaml}        # Core ruleset (verbatim AGENTS.md parity)
 │   ├── cloutchaser-draft/{SKILL.md,agents/openai.yaml}  # Platform-native drafting (X, LinkedIn, Bluesky, Mastodon, Reddit, HN, YouTube/TikTok)

@@ -166,7 +166,7 @@ function assertSafePersonaId(value, label = 'pluginId') {
   return value;
 }
 
-function assertSafeVersion(value, fallback = '0.2.2') {
+function assertSafeVersion(value, fallback = '0.2.3') {
   const raw = typeof value === 'string' ? value.trim() : '';
   if (!raw || !SAFE_VERSION_RE.test(raw) || raw.includes('..') || raw.includes('/') || raw.includes('\\')) {
     return fallback;
@@ -196,9 +196,9 @@ function readJsonObjectFile(filePath, label, fallbackObj = null) {
 function readCurrentVersion() {
   try {
     const pkg = readJsonObjectFile(path.join(ROOT, 'package.json'), 'package.json');
-    return assertSafeVersion(pkg && pkg.version, '0.2.2');
+    return assertSafeVersion(pkg && pkg.version, '0.2.3');
   } catch {
-    return '0.2.2';
+    return '0.2.3';
   }
 }
 
@@ -1280,7 +1280,7 @@ function pruneSupersededVersions(arg1 = {}, arg2, arg3) {
       fs.existsSync(path.join(arg1, '.grok'));
     const directKeep = path.join(arg1, arg2);
     if (!looksLikeHome && fs.existsSync(directKeep)) {
-      const keepVersion = assertSafeVersion(arg2, '0.2.2');
+      const keepVersion = assertSafeVersion(arg2, '0.2.3');
       const removed = [];
       try {
         assertNoAncestorSymlinks(arg1, 'cache parent directory');
@@ -1307,7 +1307,7 @@ function pruneSupersededVersions(arg1 = {}, arg2, arg3) {
 
   const env = opts.env || process.env;
   const home = opts.home || getHomeDir(env);
-  const version = assertSafeVersion(opts.version || readCurrentVersion(), '0.2.2');
+  const version = assertSafeVersion(opts.version || readCurrentVersion(), '0.2.3');
   const id = assertSafePersonaId(opts.pluginId || PLUGIN_ID, 'pluginId');
   const preferredGrokFolder = opts.grokCanonicalFolder || null;
   const pruneTargets = Array.isArray(opts.harnesses)

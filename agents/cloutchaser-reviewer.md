@@ -11,7 +11,7 @@ description: >
   blocking findings.
 disallowedTools: Agent, Task, TeamCreate, Write, Edit, MultiEdit, NotebookEdit
 permissionMode: plan
-maxTurns: 20
+maxTurns: 500
 model: sonnet
 effort: low
 ---
