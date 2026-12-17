@@ -316,9 +316,40 @@ describe('Configurable SlopTimize & Graph Navigation Tooling Contract', () => {
       `Tooling & Graph Navigation pointer must be compact (<= 4 lines), got ${sectionLines.length} lines`
     );
     assert.ok(
-      Buffer.byteLength(section, 'utf8') <= 750,
-      `Tooling & Graph Navigation pointer exceeds 750-byte anti-bloat cap: ${Buffer.byteLength(section, 'utf8')} bytes`
+      Buffer.byteLength(section, 'utf8') <= 1230,
+      `Tooling & Graph Navigation pointer exceeds 1230-byte anti-bloat cap (750 B tooling/graph + 480 B Micro-Spark): ${Buffer.byteLength(section, 'utf8')} bytes`
     );
+
+    const microSparkLine = sectionLines.find((l) => l.startsWith('- **Micro-Spark:**'));
+    assert.ok(microSparkLine, 'Tooling & Graph Navigation section must include a standalone "- **Micro-Spark:**" bullet');
+    assert.ok(
+      Buffer.byteLength(microSparkLine, 'utf8') <= 480,
+      `Micro-Spark standalone hook exceeds 480-byte ceiling: ${Buffer.byteLength(microSparkLine, 'utf8')} bytes`
+    );
+    const microSparkRequiredTokens = [
+      'CREW_MICROSPARK',
+      'CREW_MICROSPARK_STANDALONE',
+      '$CREW_CONFIG_DIR/microspark.json',
+      'personas.cloutchaser',
+      'crew-flashmob microspark',
+      'persona-contract',
+      'toggle --persona cloutchaser',
+      'Skip 0t',
+      'When:',
+      'growth/distribution',
+      'viral/artifact loops',
+      'adoption bottlenecks',
+      'Wave 1',
+      'How:',
+      'zero-tool',
+      'SPARK_HYPOTHESIS | id=SPK-## | breaks=A#|none | target= | hypothesis= | check=',
+    ];
+    for (const token of microSparkRequiredTokens) {
+      assert.ok(
+        microSparkLine.includes(token),
+        `Micro-Spark standalone hook missing required contract token: ${token}`
+      );
+    }
 
     const requiredTokens = [
       'auto|enabled|disabled',

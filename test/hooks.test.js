@@ -1385,15 +1385,15 @@ describe('hooks/prompt.js, hooks/session-start.js & hooks/subagent-start.js', ()
     assert.equal(disabledSub.text, '');
   });
 
-  it('keeps empty-workspace hooks/session-start.js output <= 1,100 estimated tokens (bytes / 4 <= 1100)', () => {
+  it('keeps empty-workspace hooks/session-start.js output <= 1,220 estimated tokens (bytes / 4 <= 1220)', () => {
     const emptySb = makeSandbox();
     try {
       const ctx = sessionStart.buildSessionContext(emptySb.workspace, 'full', emptySb.env);
       const ctxBytes = Buffer.byteLength(ctx.text, 'utf8');
       assert.ok(ctxBytes > 0, 'SessionStart context must be non-empty');
       assert.ok(
-        ctxBytes / 4 <= 1100,
-        `Empty-workspace SessionStart context exceeded 1,100 tok budget: ${Math.ceil(ctxBytes / 4)} tok (${ctxBytes} bytes)`
+        ctxBytes / 4 <= 1220,
+        `Empty-workspace SessionStart context exceeded 1,220 tok budget: ${Math.ceil(ctxBytes / 4)} tok (${ctxBytes} bytes)`
       );
 
       const hookPath = path.join(__dirname, '..', 'hooks', 'session-start.js');
@@ -1406,14 +1406,14 @@ describe('hooks/prompt.js, hooks/session-start.js & hooks/subagent-start.js', ()
       assert.equal(res.status, 0, `session-start.js failed: ${res.stderr}`);
       const stdoutBytes = Buffer.byteLength(res.stdout, 'utf8');
       assert.ok(
-        stdoutBytes / 4 <= 1100,
-        `Empty-workspace session-start.js stdout exceeded 1,100 tok budget: ${Math.ceil(stdoutBytes / 4)} tok (${stdoutBytes} bytes)`
+        stdoutBytes / 4 <= 1220,
+        `Empty-workspace session-start.js stdout exceeded 1,220 tok budget: ${Math.ceil(stdoutBytes / 4)} tok (${stdoutBytes} bytes)`
       );
       const parsed = JSON.parse(res.stdout);
       const emittedBytes = Buffer.byteLength(parsed.hookSpecificOutput.additionalContext, 'utf8');
       assert.ok(
-        emittedBytes / 4 <= 1100,
-        `Empty-workspace additionalContext exceeded 1,100 tok budget: ${Math.ceil(emittedBytes / 4)} tok (${emittedBytes} bytes)`
+        emittedBytes / 4 <= 1220,
+        `Empty-workspace additionalContext exceeded 1,220 tok budget: ${Math.ceil(emittedBytes / 4)} tok (${emittedBytes} bytes)`
       );
     } finally {
       cleanupSandbox(emptySb);
