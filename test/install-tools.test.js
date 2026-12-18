@@ -837,4 +837,116 @@ describe('Option A: crew-graph solo installer & CrewFlashMob ownership deferral'
       assert.equal(soloReport.results[0].status, 'installed');
     });
   });
+
+  it('probes crew-graph --version offline against MIN_CREW_GRAPH_VERSION (0.4.0), supports --upgrade, and hard-blocks remote ops under --enclave', () => {
+    assert.equal(installer.MIN_CREW_GRAPH_VERSION, '0.4.0');
+    assert.equal(installer.parseCrewGraphVersion('crew-graph 0.4.0\n'), '0.4.0');
+    assert.equal(installer.parseCrewGraphVersion('crew-graph v0.3.1 (deadbeef)'), '0.3.1');
+    assert.equal(installer.compareSemver('0.3.1', '0.4.0'), -1);
+    assert.equal(installer.compareSemver('0.4.0', '0.4.0'), 0);
+    assert.equal(installer.compareSemver('0.4.1', '0.4.0'), 1);
+
+    withTempDir((dir) => {
+      const binDir = path.join(dir, 'bin');
+      const crewDir = path.join(dir, 'crew-cfg');
+      fs.mkdirSync(binDir, { recursive: true });
+      fs.mkdirSync(crewDir, { recursive: true });
+
+      const fakeBin = path.join(binDir, process.platform === 'win32' ? 'crew-graph.exe' : 'crew-graph');
+      fs.writeFileSync(fakeBin, '#!/bin/sh\necho "crew-graph 0.3.1"\n', 'utf8');
+      if (process.platform !== 'win32') fs.chmodSync(fakeBin, 0o755);
+
+      const env = {
+        HOME: dir,
+        USERPROFILE: dir,
+        CREW_CONFIG_DIR: crewDir,
+        PATH: binDir,
+      };
+
+      // 1. Offline version probe marks < 0.4.0 outdated and includes crew-flashmob graph upgrade hint
+      const outdatedPlan = installer.buildInstallPlan({
+        platform: 'darwin',
+        arch: 'arm64',
+        env,
+        tools: ['crew-graph'],
+        managers: { cargo: '/usr/local/bin/cargo' },
+        includeDefaultDirs: false,
+        versionSpawnFn: () => ({ status: 0, stdout: 'crew-graph 0.3.1\n', stderr: '' }),
+      });
+      assert.equal(outdatedPlan.items[0].installed, true);
+      assert.equal(outdatedPlan.items[0].installedVersion, '0.3.1');
+      assert.equal(outdatedPlan.items[0].minVersion, '0.4.0');
+      assert.equal(outdatedPlan.items[0].outdated, true);
+      assert.equal(outdatedPlan.items[0].action, 'already-installed');
+      assert.match(outdatedPlan.items[0].note, /crew-flashmob graph upgrade/);
+
+      // 2. Current >= 0.4.0 reports outdated: false
+      const currentPlan = installer.buildInstallPlan({
+        platform: 'darwin',
+        arch: 'arm64',
+        env,
+        tools: ['crew-graph'],
+        managers: { cargo: '/usr/local/bin/cargo' },
+        includeDefaultDirs: false,
+        versionSpawnFn: () => ({ status: 0, stdout: 'crew-graph 0.4.0\n', stderr: '' }),
+      });
+      assert.equal(currentPlan.items[0].installedVersion, '0.4.0');
+      assert.equal(currentPlan.items[0].outdated, false);
+
+      // 3. --upgrade plans upgrade (and adds --force for cargo)
+      const upgradePlan = installer.buildInstallPlan({
+        platform: 'darwin',
+        arch: 'arm64',
+        env,
+        tools: ['crew-graph'],
+        upgrade: true,
+        managers: { cargo: '/usr/local/bin/cargo' },
+        includeDefaultDirs: false,
+        versionSpawnFn: () => ({ status: 0, stdout: 'crew-graph 0.3.1\n', stderr: '' }),
+      });
+      assert.equal(upgradePlan.items[0].action, 'upgrade');
+      assert.ok(upgradePlan.items[0].args.includes('--force'), 'cargo --upgrade must pass --force');
+      const dryUpgrade = installer.executeInstallPlan(upgradePlan, { dryRun: true });
+      assert.equal(dryUpgrade.results[0].status, 'would-upgrade');
+      assert.equal(dryUpgrade.summary.wouldUpgrade, 1);
+
+      // 4. --enclave and CREW_ENCLAVE=1 hard-block remote install/upgrade with zero spawn calls
+      let spawnCount = 0;
+      const enclavePlan = installer.buildInstallPlan({
+        platform: 'darwin',
+        arch: 'arm64',
+        env,
+        tools: ['crew-graph'],
+        upgrade: true,
+        enclave: true,
+        managers: { 'github-release': 'builtin:https-sha256', cargo: '/usr/local/bin/cargo' },
+        includeDefaultDirs: false,
+        versionSpawnFn: () => ({ status: 0, stdout: 'crew-graph 0.3.1\n', stderr: '' }),
+      });
+      assert.equal(enclavePlan.enclave, true);
+      assert.equal(enclavePlan.items[0].action, 'blocked-enclave');
+      const enclaveExec = installer.executeInstallPlan(enclavePlan, {
+        dryRun: false,
+        spawnFn: () => {
+          spawnCount += 1;
+          return { status: 0, stdout: '', stderr: '' };
+        },
+        downloadReleaseFn: () => {
+          spawnCount += 1;
+          return { status: 0, stdout: '', stderr: '' };
+        },
+      });
+      assert.equal(spawnCount, 0, '--enclave must hard-block all remote install/upgrade execution');
+      assert.equal(enclaveExec.results[0].status, 'blocked-enclave');
+      assert.equal(enclaveExec.summary.blockedEnclave, 1);
+
+      // 5. CLI flag parsing supports --upgrade and --enclave
+      const parsedFlags = installer.parseCliArgs(['--tools', 'crew-graph', '--upgrade', '--enclave', '--dry-run']);
+      assert.equal(parsedFlags.upgrade, true);
+      assert.equal(parsedFlags.enclave, true);
+      assert.equal(installer.isEnclaveBlocked({ CREW_ENCLAVE: '1' }), true);
+      assert.equal(installer.isEnclaveBlocked({ CREW_NO_NETWORK: 'true' }), true);
+      assert.equal(installer.isEnclaveBlocked({}), false);
+    });
+  });
 });

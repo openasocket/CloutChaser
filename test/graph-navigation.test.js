@@ -359,9 +359,11 @@ describe('Configurable SlopTimize & Graph Navigation Tooling Contract', () => {
       '$CREW_SLOPTIMIZE_PROMPT',
       'executiveModel.sloptimizePromptPath',
       'zero `st` prefix',
-      'command -v crew-graph st',
+      'command -v crew-graph',
       '.crew/graph.json',
-      '--owner cloutchaser --respect-owner',
+      'crew-flashmob graph build',
+      'crew-graph build --json --owner cloutchaser --respect-owner',
+      'GRAPH-ABSENT: reason=<...>',
       'crew-flashmob',
       'st graph stats',
       'graph-navigation.md',
@@ -804,5 +806,68 @@ describe('Configurable SlopTimize & Graph Navigation Tooling Contract', () => {
       const probedSym = tooling.probeToolingEnvironment(symGraphWorkspace, envWithCrewGraph);
       assert.equal(probedSym.hasLocalGraph, false);
     }
+  });
+
+  it('(g) enforces non-chicken-and-egg crew-graph bootstrap gate and GRAPH-ABSENT signaling across SKILL.md and AGENTS.md', () => {
+    const agentsText = readUtf8('AGENTS.md');
+    const primarySkill = readUtf8('skills/cloutchaser/SKILL.md');
+    const draftSkill = readUtf8('skills/cloutchaser-draft/SKILL.md');
+
+    const section = extractSection(agentsText, 'Tooling & Graph Navigation (Standalone Lazy-Load)');
+    assert.ok(section, 'Expected Tooling & Graph Navigation section');
+    const graphLine = section.split('\n').find((l) => l.startsWith('- **Graph Nav:**'));
+    assert.ok(graphLine, 'Expected "- **Graph Nav:**" bullet');
+
+    // 1. No self-defeating chicken-and-egg gate (no test -f .crew/graph.json or command-AND-file skip-before-build)
+    for (const [label, text] of [
+      ['AGENTS.md', agentsText],
+      ['skills/cloutchaser/SKILL.md', primarySkill],
+      ['skills/cloutchaser-draft/SKILL.md', draftSkill],
+    ]) {
+      assert.equal(
+        /test\s+-f\s+\.crew\/graph\.json/.test(text),
+        false,
+        `${label} must not gate crew-graph behind "test -f .crew/graph.json" before bootstrap`
+      );
+      assert.equal(
+        text.includes('`command -v crew-graph st`+`.crew/graph.json`'),
+        false,
+        `${label} must not AND command -v crew-graph with .crew/graph.json existence`
+      );
+      assert.equal(
+        text.includes('skip on non-code or unconfigured repos'),
+        false,
+        `${label} must not treat missing .crew/graph.json on a code repo as an unconfigured silent skip`
+      );
+    }
+
+    // 2. Checks command -v crew-graph first, bootstraps missing .crew/graph.json (FlashMob owner vs solo), and emits GRAPH-ABSENT
+    assert.ok(
+      graphLine.indexOf('command -v crew-graph') < graphLine.indexOf('.crew/graph.json'),
+      'Graph Nav gate must check `command -v crew-graph` before checking `.crew/graph.json`'
+    );
+    for (const required of [
+      'command -v crew-graph',
+      'crew-flashmob graph build',
+      'graph-owner.json',
+      'crew-graph build --json --owner cloutchaser --respect-owner',
+      'GRAPH-ABSENT: reason=<...>',
+    ]) {
+      assert.ok(graphLine.includes(required), `Graph Nav bullet missing required token: ${required}`);
+      assert.ok(draftSkill.includes(required), `skills/cloutchaser-draft/SKILL.md missing required token: ${required}`);
+    }
+
+    // 3. Zero-token budget guardrails on skills/cloutchaser/SKILL.md
+    assert.ok(
+      Buffer.byteLength(section, 'utf8') <= 1230,
+      `Tooling section exceeded 1230 B cap: ${Buffer.byteLength(section, 'utf8')} B`
+    );
+    assert.match(primarySkill, /^disable-model-invocation:\s*true\s*$/m);
+    const descMatch = primarySkill.match(/^description:\s*"([^"]+)"\s*$/m);
+    assert.ok(descMatch, 'skills/cloutchaser/SKILL.md must have single-line description');
+    assert.ok(
+      Buffer.byteLength(descMatch[1], 'utf8') <= 140,
+      `skills/cloutchaser/SKILL.md description exceeds 140 B: ${Buffer.byteLength(descMatch[1], 'utf8')} B`
+    );
   });
 });
