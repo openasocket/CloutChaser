@@ -71,7 +71,7 @@ Craft human, verifiable, platform-native social posts and threads that pass the 
    ```
 
 ## On-Demand Local Tooling
-- Run `node engine/social-guard.js check --platform <id> --json` (plus `card`, `og`, `cadence`, `split`) for deterministic character limits, thread splitting, dual-theme card contrast/alt-text & OG meta linting, anti-rut/copy-paste checks, and `copy_readability_slop_lint` (`<= 8 KiB` JSON; never inline spec tables).
+- Run `node engine/social-guard.js check --platform <id> --json` (or `--format toon`; plus `card`, `og`, `cadence`, `split`) for deterministic character limits, thread splitting, dual-theme card contrast/alt-text & OG meta linting, anti-rut/copy-paste checks, and `copy_readability_slop_lint` (`<= 8 KiB` JSON/TOON; never inline spec tables).
 
 ## Output Format
 

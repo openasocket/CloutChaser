@@ -44,6 +44,13 @@ const {
   listAvailableSpecs,
   boundJsonOutput,
 } = require('./spec-loader');
+const {
+  MAX_TOON_OUTPUT_BYTES,
+  encodeToon,
+  capToonPayload,
+  estimateToonSavings,
+  parseOutputFormatFlag,
+} = require('./toon-format');
 const core = require('./social-guard-core');
 const {
   findSecret,
@@ -1386,7 +1393,9 @@ function parseCliArgs(argv = []) {
     ledgerPath: null,
     cwd: null,
     out: null,
+    format: 'json',
     json: true,
+    toon: false,
     offline: false,
     enclave: false,
     enclaveId: null,
@@ -1394,6 +1403,10 @@ function parseCliArgs(argv = []) {
     help: false,
     positionals: [],
   };
+
+  let explicitJson = false;
+  let explicitToon = false;
+  let explicitFormat = null;
 
   const valueFlags = new Set([
     '--platform',
@@ -1417,6 +1430,7 @@ function parseCliArgs(argv = []) {
     '--cwd',
     '--out',
     '-o',
+    '--format',
     '--max-bytes',
   ]);
 
@@ -1428,7 +1442,11 @@ function parseCliArgs(argv = []) {
       continue;
     }
     if (tok === '--json') {
-      opts.json = true;
+      explicitJson = true;
+      continue;
+    }
+    if (tok === '--toon') {
+      explicitToon = true;
       continue;
     }
     if (tok === '--offline') {
@@ -1525,6 +1543,17 @@ function parseCliArgs(argv = []) {
         case '-o':
           opts.out = val;
           break;
+        case '--format': {
+          const parsedFmt = parseOutputFormatFlag(val);
+          if (explicitFormat !== null && explicitFormat !== parsedFmt) {
+            throw makeGuardError(
+              'ERR_CONFLICTING_FLAGS',
+              `Conflicting --format flags: '${explicitFormat}' vs '${parsedFmt}'.`
+            );
+          }
+          explicitFormat = parsedFmt;
+          break;
+        }
         case '--max-bytes': {
           const trimmedVal = String(val || '').trim();
           const parsed = /^\d+$/.test(trimmedVal) ? Number.parseInt(trimmedVal, 10) : NaN;
@@ -1553,6 +1582,23 @@ function parseCliArgs(argv = []) {
       opts.positionals.push(tok);
     }
   }
+
+  if (explicitJson && (explicitToon || explicitFormat === 'toon')) {
+    throw makeGuardError(
+      'ERR_CONFLICTING_FLAGS',
+      'Conflicting output format flags: cannot combine --json with --format toon or --toon.'
+    );
+  }
+  if (explicitToon && explicitFormat === 'json') {
+    throw makeGuardError(
+      'ERR_CONFLICTING_FLAGS',
+      'Conflicting output format flags: cannot combine --toon with --format json.'
+    );
+  }
+
+  opts.format = explicitFormat || (explicitToon ? 'toon' : 'json');
+  opts.json = opts.format === 'json';
+  opts.toon = opts.format === 'toon';
 
   return opts;
 }
@@ -1611,6 +1657,8 @@ function buildCliHelpPayload() {
       '--html <path>',
       '--compare-json <path>',
       '--json',
+      '--format <json|toon>',
+      '--toon',
       '--offline',
       '--enclave [id]',
       '--out <path>',
@@ -1910,8 +1958,100 @@ function executeSubcommand(opts, runtime) {
 }
 
 /**
+ * Project tabular subcommand results into uniform primitive-object rows for
+ * `--format toon` stdout receipts so TOON collapses arrays into dense
+ * `key[N]{col1,col2}:` tables without altering `--json` or on-disk `--out` JSON.
+ */
+function projectPayloadForToon(command, payload) {
+  if (!isPlainObject(payload)) return payload;
+
+  if (command === 'crisis-score' && Array.isArray(payload.items)) {
+    return {
+      ...payload,
+      items: payload.items.map((item) =>
+        isPlainObject(item)
+          ? {
+              ...item,
+              signals: Array.isArray(item.signals) ? item.signals.join('|') : item.signals,
+            }
+          : item
+      ),
+    };
+  }
+
+  if (command === 'split' && Array.isArray(payload.posts)) {
+    return {
+      ...payload,
+      posts: payload.posts.map((post) =>
+        isPlainObject(post)
+          ? {
+              ...post,
+              urls: Array.isArray(post.urls) ? post.urls.join('|') : post.urls,
+            }
+          : post
+      ),
+    };
+  }
+
+  if (command === 'cadence') {
+    const out = { ...payload };
+    if (Array.isArray(payload.overlaps)) {
+      out.overlaps = payload.overlaps.map((o) =>
+        isPlainObject(o)
+          ? {
+              platforms: Array.isArray(o.platforms) ? o.platforms.join('|') : o.platforms,
+              draftIds: Array.isArray(o.draftIds) ? o.draftIds.join('|') : o.draftIds,
+              similarity: o.similarity,
+              threshold: o.threshold,
+              copyPasteViolation: o.copyPasteViolation,
+            }
+          : o
+      );
+    }
+    if (Array.isArray(payload.repeatedHooks)) {
+      out.repeatedHooks = payload.repeatedHooks.map((h) =>
+        isPlainObject(h)
+          ? {
+              ...h,
+              matchedDraftIds: Array.isArray(h.matchedDraftIds)
+                ? h.matchedDraftIds.join('|')
+                : h.matchedDraftIds,
+            }
+          : h
+      );
+    }
+    if (Array.isArray(payload.perDraft)) {
+      out.perDraft = payload.perDraft.map((d) =>
+        isPlainObject(d)
+          ? {
+              id: d.id,
+              platform: d.platform,
+              openingHookStem: d.openingHookStem,
+              broetryDetected: Boolean(d.broetry && d.broetry.detected),
+              broetryShortBlocks: d.broetry ? d.broetry.shortSingleSentenceBlocks : 0,
+              totalBlocks: d.broetry ? d.broetry.totalBlocks : 0,
+              emojiBulletsDetected: Boolean(d.emojiBullets && d.emojiBullets.detected),
+              emojiBulletsCount: d.emojiBullets ? d.emojiBullets.count : 0,
+              symmetryDetected: Boolean(d.symmetry && d.symmetry.detected),
+              symmetryReasons:
+                d.symmetry && Array.isArray(d.symmetry.reasons)
+                  ? d.symmetry.reasons.join('|')
+                  : '',
+              flags: Array.isArray(d.flags) ? d.flags.join('|') : '',
+            }
+          : d
+      );
+    }
+    return out;
+  }
+
+  return payload;
+}
+
+/**
  * Execute the CLI programmatically or from `require.main === module`.
- * Guarantees valid JSON output strictly `<= 8192` UTF-8 bytes on stdout.
+ * Guarantees valid JSON or TOON (`--format toon` / `--toon`) output strictly
+ * `<= 8192` UTF-8 bytes on stdout (capped AFTER TOON encoding for maximum row density).
  */
 function runCli(argv = process.argv.slice(2), io = {}) {
   const env = io.env || process.env;
@@ -1943,10 +2083,14 @@ function runCli(argv = process.argv.slice(2), io = {}) {
         : { ok: true, result: fullResult, fullReportPath: written.fullReportPath };
     }
 
-    const stdout = boundJsonOutput(stdoutPayload, budgetFor(maxBytes));
+    const stdout =
+      opts.format === 'toon'
+        ? capToonPayload(projectPayloadForToon(opts.command, stdoutPayload), budgetFor(maxBytes))
+        : boundJsonOutput(stdoutPayload, budgetFor(maxBytes));
     return {
       exitCode: 0,
       stdout,
+      format: opts.format,
       result: fullResult,
     };
   } catch (err) {
@@ -1960,6 +2104,7 @@ function runCli(argv = process.argv.slice(2), io = {}) {
     return {
       exitCode: 1,
       stdout,
+      format: 'json',
       result: errPayload,
     };
   }
@@ -1968,6 +2113,7 @@ function runCli(argv = process.argv.slice(2), io = {}) {
 module.exports = {
   MAX_STDOUT_BYTES,
   MAX_QUERY_OUTPUT_BYTES,
+  MAX_TOON_OUTPUT_BYTES,
   CRISIS_TYPES,
   DEFAULT_CRISIS_BATCH_THRESHOLDS,
   neutralizeUntrustedBoundary,
@@ -1977,14 +2123,19 @@ module.exports = {
   resolveSafeOutPath,
   writeSafeFullReport,
   parseCliArgs,
+  projectPayloadForToon,
   runCli,
-  // Re-export core & spec-loader primitives for unified entrypoint consumers
+  // Re-export core, spec-loader, and TOON primitives for unified entrypoint consumers
   ...core,
   loadPlatformSpecs,
   getPlatformSpec,
   loadInjectionFixtures,
   listAvailableSpecs,
   boundJsonOutput,
+  encodeToon,
+  capToonPayload,
+  estimateToonSavings,
+  parseOutputFormatFlag,
 };
 
 if (require.main === module) {
