@@ -55,8 +55,14 @@ function crewConfigDir(env = process.env) {
 }
 
 function claudeDir(env = process.env) {
-  const explicit = String(env.CLAUDE_CONFIG_DIR || '').trim();
-  return explicit || path.join(homeDir(env), '.claude');
+  const explicit = String((env && env.CLAUDE_CONFIG_DIR) || '').trim();
+  return explicit ? path.resolve(explicit) : path.join(homeDir(env), '.claude');
+}
+
+function claudeFallbackDirs(env = process.env) {
+  const primary = claudeDir(env);
+  const defaultRoot = path.resolve(path.join(homeDir(env), '.claude'));
+  return primary === defaultRoot ? [primary] : [primary, defaultRoot];
 }
 
 function telemetryDir(env = process.env) {
@@ -285,6 +291,7 @@ module.exports = {
   configBase,
   crewConfigDir,
   claudeDir,
+  claudeFallbackDirs,
   telemetryDir,
   defaultLevel,
   defaultPersona,

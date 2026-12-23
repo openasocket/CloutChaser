@@ -25,7 +25,12 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { isPlainObject, readRegularFileBounded } = require('../lib/fs-safe');
+const {
+  isPlainObject,
+  assertNoAncestorSymlinks,
+  assertNotSymlinkIfExists,
+  readRegularFileBounded,
+} = require('../lib/fs-safe');
 
 const SUPPORTED_ENSEMBLE_HARNESSES = [
   'claude',
@@ -645,6 +650,29 @@ function getDynamicSiblingStores(selfId = 'cloutchaser', env = process.env) {
   return stores;
 }
 
+function readClaudeEnabledPluginsSafe(claudeRoot) {
+  const claudeSettingsPath = path.join(claudeRoot, 'settings.json');
+  try {
+    const raw = readRegularFileBounded(claudeSettingsPath, MAX_CLAUDE_SETTINGS_BYTES, 'Claude settings.json');
+    const s = JSON.parse(raw);
+    if (isPlainObject(s) && isPlainObject(s.enabledPlugins)) {
+      return s.enabledPlugins;
+    }
+  } catch { /* ignore missing, unsafe, or malformed settings */ }
+  return null;
+}
+
+function hasSafeClaudePluginEntry(claudeRoot, subdir, id) {
+  const target = path.join(claudeRoot, 'plugins', subdir, id);
+  try {
+    assertNoAncestorSymlinks(target, `Claude plugins/${subdir}/${id}`);
+    const st = assertNotSymlinkIfExists(target, `Claude plugins/${subdir}/${id}`);
+    return Boolean(st);
+  } catch {
+    return false;
+  }
+}
+
 function detectCrewEnsemble(selfId, cwd = process.cwd(), env = process.env) {
   const normalizedSelf = String(selfId || '').toLowerCase().trim();
   const merged = getMergedPersonaCatalog(env);
@@ -663,7 +691,10 @@ function detectCrewEnsemble(selfId, cwd = process.cwd(), env = process.env) {
   }
 
   const home = getHomeDir(env);
-  const claudeRoot = (env && env.CLAUDE_CONFIG_DIR) || path.join(home, '.claude');
+  const defaultClaudeRoot = path.resolve(path.join(home, '.claude'));
+  const explicitClaudeDir = env && typeof env.CLAUDE_CONFIG_DIR === 'string' ? env.CLAUDE_CONFIG_DIR.trim() : '';
+  const claudeRoot = explicitClaudeDir ? path.resolve(explicitClaudeDir) : defaultClaudeRoot;
+  const claudeRoots = claudeRoot === defaultClaudeRoot ? [claudeRoot] : [claudeRoot, defaultClaudeRoot];
   const codexRoot = (env && env.CODEX_HOME) || path.join(home, '.codex');
   const copilotRoot = path.join(home, '.copilot');
   const grokRoot = path.join(home, '.grok');
@@ -695,7 +726,7 @@ function detectCrewEnsemble(selfId, cwd = process.cwd(), env = process.env) {
   const activeHarness = detectHarness(env);
   const explicitOverride = Boolean(env && env.CREW_HARNESS && String(env.CREW_HARNESS).trim());
   const harnessRootFor = {
-    claude: claudeRoot,
+    claude: claudeRoots.find((r) => fs.existsSync(r)) || claudeRoot,
     codex: codexRoot,
     copilot: copilotRoot,
     grok: grokRoot,
@@ -714,15 +745,12 @@ function detectCrewEnsemble(selfId, cwd = process.cwd(), env = process.env) {
   const shouldScan = (h) => !scopedHarness || scopedHarness === h;
 
   let claudeEnabled = null;
+  let claudeFallbackEnabled = null;
   if (shouldScan('claude')) {
-    const claudeSettingsPath = path.join(claudeRoot, 'settings.json');
-    try {
-      const raw = readRegularFileBounded(claudeSettingsPath, MAX_CLAUDE_SETTINGS_BYTES, 'Claude settings.json');
-      const s = JSON.parse(raw);
-      if (isPlainObject(s) && isPlainObject(s.enabledPlugins)) {
-        claudeEnabled = s.enabledPlugins;
-      }
-    } catch { /* ignore missing, unsafe, or malformed settings */ }
+    claudeEnabled = readClaudeEnabledPluginsSafe(claudeRoot);
+    if (claudeRoot !== defaultClaudeRoot) {
+      claudeFallbackEnabled = readClaudeEnabledPluginsSafe(defaultClaudeRoot);
+    }
   }
 
   let grokEntries = null;
@@ -740,17 +768,34 @@ function detectCrewEnsemble(selfId, cwd = process.cwd(), env = process.env) {
     if (detected.has(id)) continue;
 
     if (shouldScan('claude')) {
-      if (claudeEnabled && claudeEnabled[`${id}@${id}`] === true) {
-        detected.add(id);
-        continue;
-      }
-      if (
-        fs.existsSync(path.join(claudeRoot, 'plugins', 'marketplaces', id)) ||
-        fs.existsSync(path.join(claudeRoot, 'plugins', 'cache', id))
-      ) {
-        if (!claudeEnabled || claudeEnabled[`${id}@${id}`] !== false) {
+      const pluginKey = `${id}@${id}`;
+      // Active profile explicit disable always wins over Claude fallback (without skipping other harnesses)
+      if (!claudeEnabled || claudeEnabled[pluginKey] !== false) {
+        if (claudeEnabled && claudeEnabled[pluginKey] === true) {
           detected.add(id);
           continue;
+        }
+        if (
+          hasSafeClaudePluginEntry(claudeRoot, 'marketplaces', id) ||
+          hasSafeClaudePluginEntry(claudeRoot, 'cache', id)
+        ) {
+          detected.add(id);
+          continue;
+        }
+        // Safe read-only fallback to ~/.claude when CLAUDE_CONFIG_DIR points to a secondary profile
+        if (claudeRoot !== defaultClaudeRoot) {
+          if (claudeFallbackEnabled && claudeFallbackEnabled[pluginKey] === true) {
+            detected.add(id);
+            continue;
+          }
+          if (
+            (hasSafeClaudePluginEntry(defaultClaudeRoot, 'marketplaces', id) ||
+              hasSafeClaudePluginEntry(defaultClaudeRoot, 'cache', id)) &&
+            (!claudeFallbackEnabled || claudeFallbackEnabled[pluginKey] !== false)
+          ) {
+            detected.add(id);
+            continue;
+          }
         }
       }
     }

@@ -114,6 +114,7 @@ describe('Configurable SlopTimize & Graph Navigation Tooling Contract', () => {
       json: false,
       pull: false,
       noPull: false,
+      noHooks: false,
       mirrorSkills: false,
       help: false,
       harnesses: undefined,

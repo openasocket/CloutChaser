@@ -190,6 +190,7 @@ function syncCursorHarness({
   dryRun = false,
   syncItems = [],
   mirrorSkills = false,
+  noHooks = false,
 }) {
   const resolvedHome = home || getHomeDir(env);
   const cursorRoot = resolveCursorRoot(resolvedHome, env);
@@ -288,32 +289,35 @@ function syncCursorHarness({
   }
 
   // Idempotently merge Cursor hooks into ~/.cursor/hooks.json (fail-closed on corrupt/non-object JSON)
-  const hooksFile = path.join(cursorRoot, 'hooks.json');
-  assertNoAncestorSymlinks(hooksFile, 'cursor hooks.json');
-  const existingStat = assertNotSymlinkIfExists(hooksFile, 'cursor hooks.json', 'file');
-  let existingHooks = {};
-  if (existingStat) {
-    const rawHooks = readRegularFileBounded(hooksFile, MAX_CONFIG_BYTES, 'cursor hooks.json');
-    let parsed;
-    try {
-      parsed = JSON.parse(rawHooks);
-    } catch (err) {
-      throw new Error(`Invalid JSON in cursor hooks.json: ${err.message}`);
+  if (!noHooks) {
+    const hooksFile = path.join(cursorRoot, 'hooks.json');
+    assertNoAncestorSymlinks(hooksFile, 'cursor hooks.json');
+    const existingStat = assertNotSymlinkIfExists(hooksFile, 'cursor hooks.json', 'file');
+    let existingHooks = {};
+    if (existingStat) {
+      const rawHooks = readRegularFileBounded(hooksFile, MAX_CONFIG_BYTES, 'cursor hooks.json');
+      let parsed;
+      try {
+        parsed = JSON.parse(rawHooks);
+      } catch (err) {
+        throw new Error(`Invalid JSON in cursor hooks.json: ${err.message}`);
+      }
+      if (!isPlainObject(parsed)) {
+        throw new Error('Invalid cursor hooks.json: expected JSON object');
+      }
+      existingHooks = parsed;
     }
-    if (!isPlainObject(parsed)) {
-      throw new Error('Invalid cursor hooks.json: expected JSON object');
-    }
-    existingHooks = parsed;
-  }
 
-  const mergedHooks = mergeCursorHooksJson(existingHooks, pluginId, pluginDest);
-  writeAtomicNoFollow(hooksFile, JSON.stringify(mergedHooks, null, 2) + '\n', 'cursor hooks.json', 0o600);
+    const mergedHooks = mergeCursorHooksJson(existingHooks, pluginId, pluginDest);
+    writeAtomicNoFollow(hooksFile, JSON.stringify(mergedHooks, null, 2) + '\n', 'cursor hooks.json', 0o600);
+  }
 
   const skillNote = mirrorSkills
     ? 'mirrored skills, '
     : pruned.length > 0
       ? `pruned ${pruned.length} duplicate skills, `
       : '';
+  const hooksNote = noHooks ? 'agents (hooks skipped)' : 'agents & hooks';
 
   return {
     harness: 'Cursor',
@@ -324,7 +328,7 @@ function syncCursorHarness({
     pruned,
     targets: [pluginDest],
     copiedCount: items.length,
-    action: `synced plugin, rules, ${skillNote}agents & hooks -> v${version}`,
+    action: `synced plugin, rules, ${skillNote}${hooksNote} -> v${version}`,
   };
 }
 

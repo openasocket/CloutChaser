@@ -17,8 +17,30 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  verify:
+    name: Primary Gate (Ubuntu · Node 24 LTS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Run activation, context-budget & Claude multi-profile compatibility gates
+        run: node --test test/activation.test.js test/context-budget.test.js test/claude-config-dir-compat.test.js
+
+      - name: Installer dry-run smoke test
+        run: node scripts/install-all.js --dry-run --no-pull --json
+
   test:
     name: Test (${{ matrix.os }} · Node ${{ matrix.node-version }})
+    needs: verify
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -31,13 +53,13 @@ jobs:
         node-version:
           - '20'
           - '22'
-        include:
-          - os: ubuntu-latest
-            node-version: '18'
+          - '24'
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v4
